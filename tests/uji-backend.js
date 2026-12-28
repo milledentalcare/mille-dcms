@@ -203,7 +203,7 @@ ok(S.post('kasir.batal', { id: tgM.id, alasan: 'Salah input' }, TA), 'batal tagi
 cek('aksi cicilan sudah tidak ada (v2.0.0)', ['cicilan.list', 'cicilan.buat', 'cicilan.bayar', 'cicilan.batal'].every(a => !S.post(a, {}, TA).ok));
 
 const waD = S.post('wa.data', {}, TA).data;
-cek('WA: data antrean & template tersedia', Array.isArray(waD.antrean) && waD.template.length === 5 && waD.mode === 'semi');
+cek('WA: data antrean & template tersedia', Array.isArray(waD.antrean) && waD.template.length === 7 && waD.mode === 'semi');
 ok(S.post('wa.template', { id: 'TPL-h1', isi: 'Halo {nama}, besok {tanggal} jam {jam} ya. – {nama_klinik}' }, TA), 'ubah template WA');
 ok(S.post('wa.optout', { pasien_id: p1.id, optout: true }, TA), 'pasien opt-out WA');
 cek('pesan ke pasien opt-out ditolak', !S.post('wa.catat', { pasien_id: p1.id, pesan: 'x' }, TA).ok);
@@ -224,8 +224,7 @@ cek('admin tidak bisa catat pengeluaran', S.post('keu.pengeluaran', { data: { ka
 const lap = S.post('lap.data', {}, T).data;
 cek('laporan owner: pemasukan, pengeluaran, laba', lap.ringkas.pemasukan > 0 && lap.ringkas.pengeluaran === 300000 && lap.ringkas.laba === lap.ringkas.pemasukan - 300000, lap.ringkas);
 cek('laporan: pemakaian stok & 12 bulan', lap.pemakaian_stok.length >= 1 && lap.bulanan.length === 12);
-const lapA = S.post('lap.data', { dari: '2020-01-01', sampai: '2030-01-01' }, TA).data;
-cek('admin hanya rekap harian (tanpa pengeluaran/laba)', lapA.dari === lapA.sampai && lapA.ringkas.laba === null && lapA.pengeluaran.length === 0);
+cek('admin tidak bisa membuka laporan keuangan (v2.2.0)', S.post('lap.data', { dari: '2020-01-01', sampai: '2030-01-01' }, TA).error.code === 'FORBIDDEN');
 const dashO = S.post('dash.data', {}, T).data;
 cek('dashboard owner: pemasukan hari ini & stok kritis', dashO.keu && dashO.keu.pemasukan_hari_ini > 0 && dashO.keu.stok_kritis.length === 1, dashO.keu);
 cek('dashboard dokter tanpa data keuangan', S.post('dash.data', {}, TD).data.keu === null);

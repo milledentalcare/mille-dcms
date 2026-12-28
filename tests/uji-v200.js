@@ -105,7 +105,7 @@ S.ctx.CC.env.lock(() => {
   S.ctx.DB.insert('Cicilan', [1, 2, 3].map(n => ({ id: 'CCL-' + n, paket_id: 'RPK-1', ke: n, jatuh_tempo: hariIni, nominal: 1000000, status: n === 1 ? 'Lunas' : 'Belum', pasien_id: p1, pembayaran_id: n === 1 ? 'BYR-L1' : '' })));
   S.ctx.DB.insert('Pembayaran', [{ id: 'BYR-L1', ref_id: 'CCL-1', tanggal: hariIni, nominal: 1000000, metode: 'Tunai', no_kwitansi: 'KW/2020/01/0001', pasien_id: p1, jenis: 'Cicilan' }]);
 });
-cek('sisa cicilan lama terlihat di Kasir', JSON.stringify(S.post('kasir.list', {}, TA).data.warisan) === '{"paket":1,"nominal":2000000}');
+cek('sisa cicilan lama terlihat di Kasir', JSON.stringify(S.post('kasir.list', {}, T).data.warisan) === '{"paket":1,"nominal":2000000}');
 const piu0 = S.post('lap.data', {}, T).data.ringkas.piutang;
 ok(S.post('kasir.alihkanCicilan', {}, TA), 'alihkan jadi tagihan pelunasan');
 cek('aman diulang', S.post('kasir.alihkanCicilan', {}, TA).data.paket === 0 && S.sheets.Tagihan.data.filter(x => x[0] === 'TGH-LRPK-1').length === 1);

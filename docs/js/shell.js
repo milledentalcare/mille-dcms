@@ -352,11 +352,14 @@
     },
     notifikasi: function () {
       var b = Sesi.boot;
-      Q('jadwal.list', { tgl: F.hariIni() }).then(function (r) {
+      var adaInbox = b.menu.some(function (m) { return m.id === 'inbox'; });
+      Promise.all([Q('jadwal.list', { tgl: F.hariIni() }), adaInbox ? Q('inbox.notif', {}, { ttl: 0 }) : { reservasi: 0 }]).then(function (h) {
+        var r = h[0], resv = h[1].reservasi;
         var belum = r.items.filter(function (j) { return j.status === 'Terjadwal'; }), kini = F.jamKini();
         var telat = belum.filter(function (j) { return j.jam < kini; });
         var kasir = r.items.filter(function (j) { return j.status === 'Menunggu Kasir'; });
         var baris = [];
+        if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/inbox?tab=resv']);   // v2.2.0
         if (telat.length) baris.push(['triangle-alert', telat.length + ' pasien terlambat dari jam janji', '#/jadwal']);
         if (belum.length) baris.push(['calendar', belum.length + ' pasien belum hadir hari ini', '#/jadwal']);
         if (kasir.length) baris.push(['receipt', kasir.length + ' pasien menunggu kasir', b.menu.some(function (m) { return m.id === 'kasir'; }) ? '#/kasir' : '#/jadwal?status=Menunggu Kasir']);

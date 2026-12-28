@@ -15,7 +15,7 @@ const tulis = (p, s) => fs.writeFileSync(path.join(R, p), s);
 const logika = baca('shared/logika.js');
 const VERSI = (logika.match(/CC\.VERSI = '([^']+)'/) || [])[1];
 // Versi aset frontend. Rilis yang hanya mengubah tampilan menaikkan nomor ini saja; logika & backend tetap memakai VERSI.
-const VERSI_ASET = '2.1.0';
+const VERSI_ASET = '2.2.0';
 const kepala = '/* SALINAN OTOMATIS dari shared/logika.js — JANGAN DIEDIT. Jalankan: node tools/build.js */\n';
 tulis('backend/Logika.gs', kepala + logika);
 tulis('docs/js/logika.js', kepala + logika);
@@ -49,8 +49,9 @@ if (fs.existsSync(dirIkon)) {
 // 3. versi aset
 let sw = baca('docs/sw.js').replace(/const VERSI = '[^']*'/, `const VERSI = '${VERSI_ASET}'`);
 tulis('docs/sw.js', sw);
-let html = baca('docs/index.html').replace(/\?v=[\w.\-]+/g, '?v=' + VERSI_ASET);
-tulis('docs/index.html', html);
+['docs/index.html', 'docs/reservasi/index.html'].forEach(f => {          // v2.2.0: halaman reservasi pasien ikut versi yang sama
+  if (fs.existsSync(path.join(R, f))) tulis(f, baca(f).replace(/\?v=[\w.\-]+/g, '?v=' + VERSI_ASET));
+});
 
 // 4. cek sintaks
 let gagal = 0;

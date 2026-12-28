@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.1.0
+# Mille Dental Care Management System (MDCMS) v2.2.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.2.0: halaman reservasi pasien (`docs/reservasi/`), durasi slot per dokter dan per tindakan, dan keuangan disembunyikan dari Admin. **Backend dan `docs/` berubah.**
 v2.1.0: tampilan baru sage, krem, dan tembaga (PRD 7A). **Hanya folder `docs/` yang berubah**; backend tetap v2.0.0.
 v2.0.0: menu disederhanakan, stok obat & resep, DP & pelunasan pengganti cicilan, kwitansi langsung tampil (cetak/PDF/WhatsApp),
 papan jadwal berwarna, jenis kunjungan bebas, dan semua menu terbuka tanpa jeda.
@@ -26,10 +27,11 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | Folder | Isi |
 |---|---|
 | `backend/` | Ditempel ke Apps Script (6 berkas): `appsscript.json`, `Kode.gs` (API, cache, DB), `Logika.gs` (aturan bisnis), `Setup.gs` (setup, backup, migrasi), `AI.gs` (penyedia AI + Isi dengan AI), `Integrasi.gs` (Login Google, Fonnte, bot Telegram) |
+| `docs/reservasi/` | Halaman reservasi untuk pasien, tanpa login (skrip `docs/js/reservasi.js`, gaya `docs/css/reservasi.css`) |
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75) |
 
 ## Pemasangan
 
@@ -82,6 +84,18 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.2.0 (reservasi online, durasi slot, hak akses Admin)
+
+1. **Halaman reservasi** `<alamat aplikasi>/reservasi/` untuk Pasien Baru dan Pasien Lama. Jam tampil *Tersedia* atau *Penuh* tanpa nama pasien lain.
+2. **Konfirmasi:** reservasi masuk ke *WhatsApp → Pesan Masuk → Reservasi* berstatus *Menunggu konfirmasi staf* dan jamnya langsung ditahan. Konfirmasi membuat jadwal, tolak membuka jamnya lagi.
+   Pengiriman diproses di dalam LockService, jadi jam yang sama tidak bisa diterima dua kali.
+3. **Durasi slot:** durasi khusus tindakan (`Master_Tindakan.durasi_khusus`) → durasi dokter (`Dokter.durasi_slot`) → 30 menit.
+4. **Admin tanpa keuangan:** dashboard, total Kasir, Laporan (`lap.data` khusus Owner), dan ringkasan keuangan Tanya AI. Kasir dan kwitansi per pasien tetap berjalan.
+5. **Skema:** hanya menambah kolom, otomatis pada permintaan pertama (`pastikanSkema_`).
+
+**Upgrade dari v2.0.0 atau v2.1.0:** tempel ulang 6 berkas `backend/` → Deploy → Manage deployments → Edit → New version → ganti folder `docs/`
+(pertahankan `docs/js/config.js`) → commit dan push. Setelah itu Owner mengisi jadwal praktik dan durasi dokter di *Tim Klinik*.
 
 ## Pembaruan v2.1.0 (tampilan saja)
 

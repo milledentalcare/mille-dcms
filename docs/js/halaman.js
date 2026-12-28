@@ -67,8 +67,8 @@
     },
     batang: function (data) {
       if (!data.length) return kosong('chart-column', 'Belum ada data.');
-      var maks = Math.max.apply(null, data.map(function (d) { return d.nilai; })) || 1;
-      return '<div class="bar-h">' + data.map(function (d) { return '<div class="r"><span class="trunc">' + esc(d.nama) + ' <span class="muted kecil">×' + d.jumlah + '</span></span><b class="num">' + F.rpK(d.nilai) + '</b><div class="trek"><i style="width:' + Math.max(4, d.nilai / maks * 100) + '%"></i></div></div>'; }).join('') + '</div>';
+      var maks = Math.max.apply(null, data.map(function (d) { return d.nilai == null ? d.jumlah : d.nilai; })) || 1;   // v2.2.0: Admin menerima jumlah saja, tanpa nilai rupiah
+      return '<div class="bar-h">' + data.map(function (d) { return '<div class="r"><span class="trunc">' + esc(d.nama) + (d.nilai == null ? '' : ' <span class="muted kecil">×' + d.jumlah + '</span>') + '</span><b class="num">' + (d.nilai == null ? d.jumlah + '×' : F.rpK(d.nilai)) + '</b><div class="trek"><i style="width:' + Math.max(4, (d.nilai == null ? d.jumlah : d.nilai) / maks * 100) + '%"></i></div></div>'; }).join('') + '</div>';
     }
   };
   W.Grafik = Grafik;
@@ -100,7 +100,7 @@
           '<div><div class="karusel" id="karusel">' +
           '<section class="kartu lebar"><div class="kartu-head"><h2>Tren Kunjungan</h2><span class="badge">6 bulan</span></div>' + Grafik.area(d.tren, [{ k: 'kunjungan', l: 'Kunjungan (rekam medis baru)', w: 'var(--g-teal)' }, { k: 'pasien_baru', l: 'Pasien baru', w: 'var(--g-tembaga)' }]) + '</section>' +
           '<section class="kartu"><div class="kartu-head"><h2>Komposisi Tindakan</h2></div>' + Grafik.donat(d.komposisi) + '</section>' +
-          '<section class="kartu"><div class="kartu-head"><h2>Tindakan Teratas</h2><span class="muted kecil">est. nilai tarif</span></div>' + Grafik.batang(d.peringkat) + '</section>' +
+          '<section class="kartu"><div class="kartu-head"><h2>Tindakan Teratas</h2><span class="muted kecil">' + (d.peringkat.length && d.peringkat[0].nilai == null ? 'jumlah tindakan' : 'est. nilai tarif') + '</span></div>' + Grafik.batang(d.peringkat) + '</section>' +
           '</div><div class="titik-k" id="titikK"><span class="aktif"></span><span></span><span></span></div></div>' +
           '<section class="kartu dash-ant"><div class="kartu-head"><h2>Antrean Hari Ini</h2><a class="btn teks kecil" href="#/jadwal">Lihat semua</a></div>' +
           (d.antrean.length ? '<div class="antrean-mini">' + d.antrean.map(function (j) {

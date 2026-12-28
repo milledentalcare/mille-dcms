@@ -3,7 +3,7 @@
  * - Navigasi: jaringan dulu, cadangan index.html dari cache (offline).
  * - API Google Apps Script TIDAK PERNAH di-cache.
  * Naikkan VERSI setiap rilis (otomatis lewat tools/build.js). */
-const VERSI = '2.1.0';
+const VERSI = '2.2.0';
 const CACHE = 'mdcms-' + VERSI;
 const ASET = [
   './', './index.html', './manifest.json', './css/app.css',
@@ -23,6 +23,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   if (/script\.google(usercontent)?\.com$/.test(url.hostname)) return;          // API: langsung ke jaringan
   if (url.origin !== location.origin && !/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return;
+  if (/\/reservasi(\/|$)/.test(url.pathname)) return;                              // v2.2.0: halaman pasien selalu langsung dari jaringan
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put('./index.html', c)); return r; })
       .catch(() => caches.match('./index.html')));

@@ -112,8 +112,7 @@ cek('Laporan: pemasukan lain, gaji staf, jasa dokter ikut ringkasan', lp.ringkas
 cek('Laporan: laba bersih sama dengan Bendahara (bulan berjalan)', lp.ringkas.laba === rk.laba, [lp.ringkas.laba, rk.laba]);
 cek('Laporan: daftar pemasukan lain (hanya tampilan)', lp.pemasukan_lain.length === 2 && lp.pemasukan_lain.some(x => x.kategori === 'Penjualan produk' && x.nominal === 300000));
 cek('Laporan: grafik 12 bulan memuat pemasukan lain & gaji', lp.bulanan[lp.bulanan.length - 1].pemasukan >= 2000000 + 1500000 && lp.bulanan[lp.bulanan.length - 1].pengeluaran >= 400000 + 900000);
-const la = S.post('lap.data', {}, TA).data;
-cek('Laporan admin: tanpa pemasukan lain, gaji, laba', la.ringkas.pemasukan_lain === null && la.ringkas.gaji_pegawai === null && la.ringkas.laba === null && la.pemasukan_lain.length === 0);
+cek('Laporan ditutup untuk admin (v2.2.0)', S.post('lap.data', {}, TA).error.code === 'FORBIDDEN');
 const h3 = require('fs').readFileSync(__dirname + '/../docs/js/halaman3.js', 'utf8');
 cek('Laporan tidak lagi punya tombol/formulir catat pengeluaran', !/formPengeluaran\(|keu\.pengeluaran|data-ubah-pg|data-hapus-pg|data-pg-baru/.test(h3));
 // v2.0.0: Laporan dan Bendahara satu menu "Keuangan"; Bendahara tampil sebagai tab di atas Laporan.

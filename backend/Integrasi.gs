@@ -1,5 +1,5 @@
 /* =====================================================================
- * MILLE DCMS — Integrasi.gs (v1.3.0, + v1.6.0 webhook WA masuk, v1.7.0 chat pasien Telegram, v1.8.0 tanya AI tim + tunggu staf WA)
+ * MILLE DCMS — Integrasi.gs (v1.3.0, v2.2.0 kabar reservasi online, + v1.6.0 webhook WA masuk, v1.7.0 chat pasien Telegram, v1.8.0 tanya AI tim + tunggu staf WA)
  * ---------------------------------------------------------------------
  * Bagian server dari menu Integrasi:
  *  1. Login Google  — verifikasi ID token Google Identity Services.
@@ -22,6 +22,8 @@ function daftarAksiIntegrasi_() {
   // v1.6.0: balasan staf Inbox WA langsung dikirim lewat Fonnte (pencatatan tetap di Logika.gs)
   var asli = CC.A['inbox.balas'];
   if (asli && !asli._server) CC.A['inbox.balas'] = { roles: asli.roles, tulis: true, tanpaKunci: true, _server: true, _asli: asli.fn, fn: apiInboxBalas_ };
+  // v2.2.0: kabar reservasi online ke Telegram staf (dipanggil diam-diam oleh halaman pasien, di luar waktu tunggunya)
+  CC.A['resv.kabari'] = { publik: true, tulis: true, tanpaKunci: true, fn: function () { kabarResvTg_(); return { ok: true }; } };
 }
 
 /* ---------------- Rahasia: hanya kunci yang diizinkan ---------------- */
@@ -340,6 +342,21 @@ function cekTungguWA_() {
     }
   });
   return daftar.length;
+}
+
+/** v2.2.0: reservasi online baru → Telegram Owner/Admin. Tiap reservasi dikabarkan sekali; cadangannya pemicu 5 menit. */
+function kabarResvTg_() {
+  if (!prop_('TELEGRAM_BOT_TOKEN') || !prop_('TELEGRAM_WEBHOOK_SECRET')) return;
+  pasangEnv_();
+  if (!DB.all('Reservasi_WA').some(function (r) { return r.jam && !r.diberitahu && r.status === 'Menunggu konfirmasi staf'; })) return;
+  var pesan = kunci_(function () { return CC.resvUntukKabar(); });
+  if (!pesan.length) return;
+  var s = {}; DB.all('Pengaturan').forEach(function (x) { s[x.id] = x.nilai; });
+  var daftar = []; try { daftar = JSON.parse(s.tg_chat || '[]'); } catch (e) { }
+  daftar.forEach(function (c) {
+    var a = CC.tgAkun(c.chat_id); if (!a || ['owner', 'admin'].indexOf(a.peran) < 0) return;
+    pesan.forEach(function (t) { try { tg_('sendMessage', { chat_id: c.chat_id, text: t }); } catch (e) { console.error('Kabar reservasi: ' + e.message); } });
+  });
 }
 
 /** Beri tahu staf (Telegram, bila bot tersambung) — maks. 1x per nomor per 30 menit. */

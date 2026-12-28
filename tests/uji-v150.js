@@ -69,7 +69,7 @@ cek('prompt berisi pengetahuan aplikasi + struktur database', /PENGETAHUAN APLIK
 cek('prompt berisi ringkasan data hari ini', /Jadwal hari ini: /.test(PROMPT) && /Total pasien terdaftar: 4/.test(PROMPT));
 cek('prompt TIDAK memuat nama pasien', !/Budi|Citra|Dodi|Eka Putri/.test(PROMPT));
 cek('prompt membawa percakapan sebelumnya', /PERCAKAPAN SEBELUMNYA/.test(PROMPT) && /Asisten: Halo, ada yang bisa dibantu\?/.test(PROMPT));
-cek('admin melihat ringkasan keuangan', /Keuangan: pemasukan hari ini/.test(PROMPT));
+cek('admin TIDAK mendapat ringkasan keuangan (v2.2.0)', !/Keuangan: pemasukan/.test(PROMPT) && /TIDAK berhak melihat keuangan/.test(PROMPT));
 ok(S.post('ai.tanya', { pesan: 'Pasien saya hari ini berapa?' }, TD), 'dokter bisa bertanya');
 cek('dokter tidak mendapat ringkasan keuangan', !/Keuangan:/.test(PROMPT) && /Jadwal milik dokter ini hari ini/.test(PROMPT));
 ok(S.post('ai.tanya', { pesan: 'Cara cek stok?' }, TP), 'perawat bisa bertanya');
