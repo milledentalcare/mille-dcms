@@ -5,13 +5,13 @@
  *    data reservasi → "Menunggu konfirmasi staf".
  *  - Di dalam jam shift pesan hanya diteruskan ke staf (angka merah di menu).
  *  - Staf bisa membalas, mengambil alih (AI berhenti untuk nomor itu), dan
- *    mengonfirmasi reservasi lewat form Jadwal biasa.
+ *    mengonfirmasi reservasi dengan sekali tekan (v2.3.0, juga dari Overview).
  * ===================================================================== */
 (function (W) {
   'use strict';
   var M = W.MD, $ = M.$, $$ = M.$$, esc = M.esc, ik = M.ik, F = M.F, D = document;
   var MENUNGGU = 'Menunggu konfirmasi staf';
-  aksiBaca('inbox.list inbox.notif inbox.chat');                // tidak mengubah data klinik → cache halaman lain tidak perlu dibuang
+  aksiBaca('inbox.list inbox.notif inbox.chat resv.slot');                // tidak mengubah data klinik → cache halaman lain tidak perlu dibuang
 
   function jam(w) { w = String(w || ''); var t = w.slice(0, 10), j = w.slice(11, 16); return t === F.hariIni() ? j : F.tglPendek(t) + ' ' + j; }
   function badgeStatus(s) {
@@ -59,7 +59,7 @@
               (k.perlu_staf ? '<span class="badge merah">Perlu staf</span>' : '') + (k.pasien ? '<span class="badge hijau">' + esc(k.pasien.no_rm) + '</span>' : '') + (k.draf ? '<span class="badge kuning">Reservasi diisi</span>' : '') + '</div></div></a>';
           }).join('') + '</div>'
           : '<div class="kartu kosong"><div class="bulat">' + ik('smartphone', 'b') + '</div><b>Belum ada percakapan</b><div class="muted kecil">Pesan WhatsApp pasien ke nomor klinik akan muncul di sini.</div></div>')
-        : kartuTautan() + (d.reservasi.length ? '<div class="tumpuk s">' + d.reservasi.map(kartuResv).join('') + '</div>'
+        : kartuTautan() + (d.reservasi.length ? '<div class="tumpuk s">' + d.reservasi.map(function (r) { return kartuResv(r); }).join('') + '</div>'
           : '<div class="kartu kosong"><div class="bulat">' + ik('calendar-clock', 'b') + '</div><b>Belum ada reservasi</b><div class="muted kecil">Kirim tautan di atas ke pasien. Reservasinya muncul di sini.</div></div>');
       ctx.el.innerHTML =
         '<div class="hal-head"><div><div class="h1">Pesan Masuk</div><div class="sub">Pesan WhatsApp & Telegram masuk, balasan asisten AI, dan reservasi yang menunggu konfirmasi.</div></div>' +
@@ -88,109 +88,124 @@
   function salinTautan() {
     (navigator.clipboard ? navigator.clipboard.writeText(tautanResv()) : Promise.reject()).then(function () { UI.toast('Tautan reservasi disalin.'); }, function () { UI.toast('Belum bisa menyalin otomatis. Tekan lama tautannya untuk menyalin.', 'info'); });
   }
-  function kartuOnline(r, diChat) {
+  /* v2.3.0: konfirmasi & tolak sekali tekan. PROSES = kartu yang sedang dikerjakan server; Admin boleh langsung lanjut ke kartu lain. */
+  var PROSES = {}, SEGAR = [['inbox.list', {}], ['dash.data', {}]];
+  function depan(n) { return String(n || 'pasien').split(' ')[0]; }
+  function tombolChat(r) {
+    if (isTg(r.nomor)) return '<a class="btn ghost" href="#/inbox/' + encodeURIComponent(r.nomor) + '" aria-label="Buka chat Telegram">' + ik('send') + 'Chat</a>';
+    return '<a class="btn ghost" href="https://wa.me/' + esc(r.nomor) + '?text=' + encodeURIComponent('Halo ' + depan(r.nama) + ', kami dari ' + Sesi.boot.klinik.nama + ', tentang reservasi Anda.') + '" target="_blank" rel="noopener" aria-label="Chat WhatsApp ' + esc(depan(r.nama)) + '">' + ik('message-circle') + 'Chat</a>';
+  }
+  function kakiKartu(r, isi) { return PROSES[r.id] ? '<div class="resv-proses" role="status"><i class="putar-k"></i>' + esc(PROSES[r.id]) + '</div>' : '<div class="resv-tombol">' + isi + '</div>'; }
+  function sesudahProses(r) {
+    var s = r.status === 'Ditolak' && !r.online && /^Tautan/.test(r.catatan || '');
+    return '<div class="muted kecil">' + (r.diproses_oleh ? 'Diproses oleh ' + esc(r.diproses_oleh) : '') + (r.status === 'Ditolak' && r.catatan && !s ? ' · alasan: ' + esc(r.catatan) : '') + '</div>' +
+      (r.status === 'Dikonfirmasi' && r.pasien_id ? '<div class="baris wrap"><a class="btn ghost kecil" href="#/jadwal?tgl=' + esc(r.tanggal) + '">' + ik('calendar', 'k') + 'Buka jadwal</a><a class="btn ghost kecil" href="#/pasien/' + esc(r.pasien_id) + '">' + ik('user-round', 'k') + 'Data pasien</a></div>' : '');
+  }
+  function badgeKartu(r) { return r.status === 'Ditolak' && !r.online && /^Tautan/.test(r.catatan || '') ? '<span class="badge biru">Tautan dikirim</span>' : badgeResv(r.status); }
+  function kartuOnline(r, diChat, ringkas) {
     var lewat = r.tanggal < F.hariIni(), baris = function (l, v) { return v ? '<div><dt>' + l + '</dt><dd>' + esc(v) + '</dd></div>' : ''; };
-    return '<article class="kartu tumpuk s" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(F.wa(r.nomor)) + ' · dikirim ' + esc(jam(r.waktu)) + '</div></div><div class="baris wrap" style="gap:6px"><span class="badge biru">Pasien ' + esc(r.tipe_pasien) + '</span>' + badgeResv(r.status) + '</div></div>' +
+    var data = baris('Keluhan', r.keluhan) + baris('Alergi / kondisi medis', r.alergi) + baris('Tanggal lahir', r.tgl_lahir ? F.tgl(r.tgl_lahir) : '') + baris('Jenis kelamin', r.jk === 'P' ? 'Perempuan' : r.jk === 'L' ? 'Laki-laki' : '') + baris('Alamat', r.alamat) + (r.ada_nik ? baris('NIK', 'Sudah diisi') : '');
+    return '<article class="kartu tumpuk s resv-kartu" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(labelNomor(r.nomor)) + ' · dikirim ' + esc(jam(r.waktu)) + '</div></div><div class="baris wrap" style="gap:6px"><span class="badge biru">' + (r.tipe_pasien === 'Chat' ? 'Dari chat' : 'Pasien ' + esc(r.tipe_pasien)) + '</span>' + (ringkas ? '' : badgeKartu(r)) + '</div></div>' +
       '<div class="ib-jam">' + ik('calendar-clock') + '<span><b>' + esc(F.hariPanjang(r.tanggal)) + ', ' + esc(r.jam) + '</b><br>' + esc(r.dokter) + ' · ' + esc(r.keperluan) + (r.durasi ? ' · ' + r.durasi + ' menit' : '') + '</span></div>' +
-      '<dl class="ib-data">' + baris('Keluhan', r.keluhan) + baris('Alergi / kondisi medis', r.alergi) + baris('Tanggal lahir', r.tgl_lahir ? F.tgl(r.tgl_lahir) : '') + baris('Jenis kelamin', r.jk === 'P' ? 'Perempuan' : r.jk === 'L' ? 'Laki-laki' : '') + baris('Alamat', r.alamat) + (r.ada_nik ? baris('NIK', 'Sudah diisi') : '') + '</dl>' +
-      (r.status === MENUNGGU ? (lewat ? '<div class="banner kuning">' + ik('info') + '<span>Tanggalnya sudah lewat. Tolak reservasi ini agar pasien memilih jam baru.</span></div>' : '') +
-        '<div class="baris wrap" style="justify-content:flex-end"><button class="btn ghost kecil" data-ol-tolak="' + esc(r.id) + '">' + ik('x', 'k') + 'Tolak</button>' + (lewat ? '' : '<button class="btn kecil" data-ol-ok="' + esc(r.id) + '">' + ik('calendar-check', 'k') + 'Konfirmasi</button>') + '</div>'
-        : '<div class="muted kecil">' + (r.diproses_oleh ? 'Diproses oleh ' + esc(r.diproses_oleh) : '') + (r.status === 'Ditolak' && r.catatan ? ' · alasan: ' + esc(r.catatan) : '') + (r.pasien_id && !diChat ? ' · <a href="#/pasien/' + esc(r.pasien_id) + '">Buka data pasien</a>' : '') + '</div>') + '</article>';
+      (data ? (ringkas ? '<details class="resv-data"><summary>Lihat data pasien</summary><dl class="ib-data">' + data + '</dl></details>' : '<dl class="ib-data">' + data + '</dl>') : '') +
+      (r.status === MENUNGGU ? (lewat ? '<div class="banner kuning">' + ik('info') + '<span>Tanggalnya sudah lewat. Tekan Tolak, pasien otomatis diminta memilih jam baru.</span></div>' : '') +
+        kakiKartu(r, tombolChat(r) + '<button class="btn ghost" data-ol-tolak="' + esc(r.id) + '">' + ik('x') + 'Tolak</button>' + (lewat ? '' : '<button class="btn utama" data-ol-ok="' + esc(r.id) + '">' + ik('check') + 'Konfirmasi</button>'))
+        : sesudahProses(r)) + '</article>';
   }
-  function selesaiOnline(r, h, judul, isi) {
-    if (Router.saatIni.id === 'inbox') Router.muatUlang();
-    if (h.wa && h.wa.mode === 'semi') return UI.sheet({ judul: judul, isi: '<div class="tumpuk"><div>' + isi + '</div><a class="btn hijau" style="width:100%" href="' + esc(h.wa.url) + '" target="_blank" rel="noopener" data-tutup>' + ik('message-circle') + 'Kabari ' + esc(String(r.nama).split(' ')[0]) + ' lewat WhatsApp</a></div>', tombol: [{ label: 'Tutup', kelas: 'ghost', aksi: 'tutup' }] });
-    UI.toast(judul + '. ' + (h.wa && h.wa.antre ? 'Pasien dikabari otomatis lewat WhatsApp.' : 'Pesan WhatsApp tidak dikirim, silakan kabari pasien.'));
+  function segarkanLayar() { var id = Router.saatIni && Router.saatIni.id; if (id === 'inbox' || id === 'dashboard') Router.tampilkan(true); InboxWA.cek(); }
+  /* Hasil: pasien sudah dikabari otomatis = cukup pemberitahuan kecil. Belum bisa otomatis = satu tombol WhatsApp yang pesannya sudah terisi. */
+  function selesaiOnline(r, h, judul) {
+    var w = h.wa || {}, n = depan(r.nama);
+    if (w.terkirim) return UI.toast(judul + '. ' + n + ' sudah dikabari lewat ' + (isTg(r.nomor) ? 'Telegram' : 'WhatsApp') + (w.contoh ? ' (contoh)' : '') + '.');
+    var sebab = w.galat ? 'Pesan otomatis belum terkirim (' + esc(w.galat) + ').' : w.alasan === 'optout' ? esc(n) + ' memilih tidak menerima pesan otomatis.' : 'WhatsApp otomatis belum aktif.' + (Sesi.me.peran === 'owner' ? ' Aktifkan di menu Integrasi, bagian WhatsApp.' : '');
+    UI.sheet({ judul: judul, isi: '<div class="tumpuk"><div>' + sebab + ' Tekan tombol di bawah, pesannya sudah terisi, tinggal kirim.</div>' +
+      (w.url ? '<a class="btn hijau" style="width:100%" href="' + esc(w.url) + '" target="_blank" rel="noopener" data-tutup>' + ik('message-circle') + 'Kabari ' + esc(n) + ' lewat WhatsApp</a>' : '<a class="btn" style="width:100%" href="#/inbox/' + encodeURIComponent(r.nomor) + '" data-tutup>' + ik('send') + 'Buka chat ' + esc(n) + '</a>') + '</div>', tombol: [{ label: 'Tutup', kelas: 'ghost', aksi: 'tutup' }] });
   }
-  function konfirmasiOnline(r, b, tambahan) {
-    if (b) b.classList.add('memuat');
-    return T('resv.konfirmasi', Object.assign({ id: r.id, app_url: alamatApp() }, tambahan || {}), { sesudah: [['inbox.list', {}]] }).then(function (h) {
-      if (b) b.classList.remove('memuat');
-      selesaiOnline(r, h, 'Reservasi dikonfirmasi', '<b>' + esc(h.pasien) + '</b> masuk jadwal ' + esc(F.hariPanjang(r.tanggal)) + ' pukul ' + esc(r.jam) + ', nomor antrean <b>' + h.no_antrean + '</b>.');
+  function proses(r, aksi, isi, teks, judul) {
+    if (PROSES[r.id]) return Promise.resolve();
+    PROSES[r.id] = teks;
+    $$('[data-resv-kartu="' + r.id + '"] .resv-tombol').forEach(function (e) { e.outerHTML = kakiKartu(r); });        // tanggapan seketika, sebelum server menjawab
+    return T(aksi, Object.assign({ id: r.id, app_url: alamatApp() }, isi || {}), { sesudah: SEGAR, diam: true }).then(function (h) {
+      delete PROSES[r.id]; segarkanLayar(); selesaiOnline(r, h, judul);
     }, function (er) {
-      if (b) b.classList.remove('memuat');
-      if (er.code === 'PILIH_PASIEN') return pilihOnline(r, (er.fields && er.fields.kandidat) || []);
-      UI.galat(er); if (er.code === 'SUDAH_DIPROSES') Router.muatUlang();
+      delete PROSES[r.id]; segarkanLayar();
+      if (er.code === 'PILIH_PASIEN') return pilihOnline(r, (er.fields && er.fields.kandidat) || [], isi);
+      if (er.code === 'BENTROK' && !r.online) { UI.toast('Jam itu baru saja terisi. Pilih jam lain.', 'galat'); return pilihJam(r); }
+      UI.galat(er);
     });
   }
-  function pilihOnline(r, kandidat) {
+  function konfirmasiOnline(r, tambahan) { return proses(r, 'resv.konfirmasi', tambahan, 'Mengonfirmasi dan mengabari ' + depan(r.nama) + '…', 'Reservasi dikonfirmasi'); }
+  function pilihOnline(r, kandidat, isi) {
     UI.sheet({
       judul: 'Pasien ini sudah terdaftar?',
-      isi: '<div class="tumpuk"><div>Data <b>' + esc(r.nama) + '</b> mirip dengan pasien di bawah. Pilih orangnya agar rekam medisnya tidak terpisah.</div>' + kandidat.map(function (p) { return '<button type="button" class="ib-pasien" data-p="' + esc(p.id) + '">' + M.avatar('', p.nama, 'k') + '<span class="grow" style="min-width:0;text-align:left"><b>' + esc(p.nama) + '</b><span class="muted kecil" style="display:block">' + esc(p.no_rm) + (p.tgl_lahir ? ' · lahir ' + esc(F.tgl(p.tgl_lahir)) : '') + '</span></span>' + ik('chevron-right', 'k') + '</button>'; }).join('') +
+      isi: '<div class="tumpuk"><div>Data <b>' + esc(r.nama) + '</b> mirip dengan pasien di bawah. Tekan orangnya agar rekam medisnya tidak terpisah.</div>' + kandidat.map(function (p) { return '<button type="button" class="ib-pasien" data-p="' + esc(p.id) + '">' + M.avatar('', p.nama, 'k') + '<span class="grow" style="min-width:0;text-align:left"><b>' + esc(p.nama) + '</b><span class="muted kecil" style="display:block">' + esc(p.no_rm) + (p.tgl_lahir ? ' · lahir ' + esc(F.tgl(p.tgl_lahir)) : '') + '</span></span>' + ik('chevron-right', 'k') + '</button>'; }).join('') +
         (r.tipe_pasien === 'Lama' ? '' : '<button type="button" class="btn ghost" id="olBaru">' + ik('user-plus', 'k') + 'Bukan, daftarkan sebagai pasien baru</button>') + '</div>',
       tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }],
       saatBuka: function (b, a) {
-        $$('[data-p]', b).forEach(function (x) { x.onclick = function () { a.tutup(); konfirmasiOnline(r, null, { pasien_id: x.getAttribute('data-p') }); }; });
-        var n = $('#olBaru', b); if (n) n.onclick = function () { a.tutup(); konfirmasiOnline(r, null, { pasien_baru: true }); };
+        $$('[data-p]', b).forEach(function (x) { x.onclick = function () { a.tutup(); konfirmasiOnline(r, Object.assign({}, isi, { pasien_id: x.getAttribute('data-p') })); }; });
+        var n = $('#olBaru', b); if (n) n.onclick = function () { a.tutup(); konfirmasiOnline(r, Object.assign({}, isi, { pasien_baru: true })); };
       }
     });
   }
   function tolakOnline(r) {
+    var alasan = '';
     UI.sheet({
-      judul: 'Tolak reservasi?',
-      isi: '<form class="tumpuk" onsubmit="return false"><div>Jam <b>' + esc(F.hariPanjang(r.tanggal)) + ', ' + esc(r.jam) + '</b> akan terbuka lagi untuk pasien lain.</div><div class="field"><label>Alasan (hanya untuk catatan klinik)</label><input class="in" name="alasan" maxlength="200" placeholder="mis. Dokter ada tindakan panjang"></div></form>',
-      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Tolak reservasi', kelas: 'bahaya', aksi: function (api, btn) {
-        var f = M.ambilForm(api.body);
-        UI.kirim(btn, api.body, function () { return T('resv.tolak', { id: r.id, alasan: f.alasan, app_url: alamatApp() }, { sesudah: [['inbox.list', {}]] }); }).then(function (h) { api.tutup(); selesaiOnline(r, h, 'Reservasi ditolak', 'Jam itu sudah terbuka lagi. Kabari pasien agar memilih jam lain.'); }).catch(function (er) { if (er.code === 'SUDAH_DIPROSES') { api.tutup(); Router.muatUlang(); } });
-      } }]
+      judul: 'Tolak reservasi ' + depan(r.nama) + '?',
+      isi: '<div class="tumpuk"><div>Jam <b>' + esc(F.hariPanjang(r.tanggal)) + ', ' + esc(r.jam) + '</b> terbuka lagi untuk pasien lain, dan ' + esc(depan(r.nama)) + ' dikabari agar memilih jam lain.</div><div><div class="lbl">Catatan untuk klinik (boleh dilewati)</div><div class="chips turun" style="margin-top:8px">' + ['Dokter berhalangan', 'Jam sudah terisi', 'Klinik tutup', 'Pasien membatalkan'].map(function (x) { return '<button type="button" class="chip" aria-pressed="false" data-alasan="' + x + '">' + x + '</button>'; }).join('') + '</div></div></div>',
+      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Tolak dan kabari', kelas: 'bahaya', aksi: function (api) { api.tutup(); proses(r, 'resv.tolak', { alasan: alasan }, 'Menolak dan mengabari ' + depan(r.nama) + '…', 'Reservasi ditolak'); } }],
+      saatBuka: function (b) {
+        b.addEventListener('click', function (e) { var c = e.target.closest('[data-alasan]'); if (!c) return; var v = c.getAttribute('data-alasan'); alasan = alasan === v ? '' : v; $$('[data-alasan]', b).forEach(function (x) { var y = x.getAttribute('data-alasan') === alasan; x.classList.toggle('aktif', y); x.setAttribute('aria-pressed', String(y)); }); });
+      }
     });
   }
 
-  function kartuResv(r, diChat) {
-    if (r.online) return kartuOnline(r, diChat);
-    return '<article class="kartu tumpuk s" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(labelNomor(r.nomor)) + ' · masuk ' + esc(jam(r.waktu)) + '</div></div>' + badgeResv(r.status) + '</div>' +
-      '<div class="ib-resv"><span>' + ik('calendar', 'k') + esc(F.hariPanjang(r.tanggal)) + '</span><span>' + ik('stethoscope', 'k') + esc(r.keluhan) + '</span><span>' + ik('phone', 'k') + 'Kontak/RM: ' + esc(r.kontak) + '</span></div>' +
-      (r.status === MENUNGGU ? '<div class="baris wrap" style="justify-content:flex-end">' + (diChat ? '' : '<a class="btn ghost kecil" href="#/inbox/' + encodeURIComponent(r.nomor) + '">' + ik('message-circle', 'k') + 'Buka chat</a>') + '<button class="btn ghost kecil" data-tolak="' + esc(r.id) + '">' + ik('x', 'k') + 'Tolak</button><button class="btn kecil" data-konfirmasi="' + esc(r.id) + '">' + ik('calendar-check', 'k') + 'Konfirmasi & buat jadwal</button></div>'
-        : (r.diproses_oleh ? '<div class="muted kecil">Diproses oleh ' + esc(r.diproses_oleh) + (r.jadwal_id ? ' · jadwal ' + esc(r.jadwal_id) : '') + '</div>' : ''));
+  /* Permintaan lewat chat (belum ada jam): Admin menekan dokter dan jam yang kosong, atau mengirim tautan agar pasien memilih sendiri. */
+  function kartuResv(r, diChat, ringkas) {
+    if (r.online) return kartuOnline(r, diChat, ringkas);
+    return '<article class="kartu tumpuk s resv-kartu" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(labelNomor(r.nomor)) + ' · masuk ' + esc(jam(r.waktu)) + '</div></div><div class="baris wrap" style="gap:6px"><span class="badge biru">Dari chat</span>' + (ringkas ? '' : badgeKartu(r)) + '</div></div>' +
+      '<div class="ib-resv"><span>' + ik('calendar', 'k') + esc(F.hariPanjang(r.tanggal)) + ', belum ada jam</span><span>' + ik('stethoscope', 'k') + esc(r.keluhan) + '</span><span>' + ik('phone', 'k') + 'Kontak/RM: ' + esc(r.kontak) + '</span></div>' +
+      (r.status === MENUNGGU ? kakiKartu(r, (diChat ? '' : isTg(r.nomor) || r.nomor ? '<a class="btn ghost" href="#/inbox/' + encodeURIComponent(r.nomor) + '">' + ik('message-circle') + 'Chat</a>' : '') + '<button class="btn ghost" data-ol-tautan="' + esc(r.id) + '">' + ik('send') + 'Kirim tautan</button><button class="btn utama" data-ol-jam="' + esc(r.id) + '">' + ik('calendar-check') + 'Pilih jam</button>') +
+        '<button class="btn teks kecil" style="align-self:center" data-tolak="' + esc(r.id) + '">Tutup tanpa mengabari</button>' : sesudahProses(r)) + '</article>';
   }
-  function pasangAksiResv(ctx, daftar, cocok) {
-    var cari = function (id) { return daftar.filter(function (r) { return r.id === id; })[0]; };
-    ctx.on('click', '[data-ol-ok]', function (e, b) { var r = cari(b.getAttribute('data-ol-ok')); if (r && !b.classList.contains('memuat')) konfirmasiOnline(r, b); });
-    ctx.on('click', '[data-ol-tolak]', function (e, b) { var r = cari(b.getAttribute('data-ol-tolak')); if (r) tolakOnline(r); });
-    ctx.on('click', '[data-tolak]', function (e, b) {
-      var r = cari(b.getAttribute('data-tolak')); if (!r) return;
-      UI.konfirmasi({ judul: 'Tolak reservasi?', pesan: 'Reservasi <b>' + esc(r.nama) + '</b> ditandai Ditolak. Jangan lupa kabari pasien lewat chat.', ok: 'Tolak' }).then(function (y) {
-        if (y) T('inbox.reservasi', { id: r.id, status: 'Ditolak' }).then(function () { UI.toast('Reservasi ditolak.'); Router.muatUlang(); }).catch(UI.galat);
+  function pasangAksiResv(ctx, daftar) {
+    var cari = function (id) { return daftar.filter(function (r) { return r.id === id; })[0]; }, saat = function (a, fn) { ctx.on('click', '[' + a + ']', function (e, b) { var r = cari(b.getAttribute(a)); if (r) fn(r); }); };
+    saat('data-ol-ok', function (r) { konfirmasiOnline(r); });
+    saat('data-ol-tolak', tolakOnline);
+    saat('data-ol-jam', pilihJam);
+    saat('data-ol-tautan', function (r) { proses(r, 'resv.tolak', { alasan: 'Tautan pilih jam dikirim' }, 'Mengirim tautan ke ' + depan(r.nama) + '…', 'Tautan pilih jam siap'); });
+    saat('data-tolak', function (r) {
+      UI.konfirmasi({ judul: 'Tutup permintaan ini?', pesan: 'Permintaan <b>' + esc(r.nama) + '</b> ditutup tanpa mengirim pesan ke pasien.', ok: 'Tutup' }).then(function (y) {
+        if (y) T('inbox.reservasi', { id: r.id, status: 'Ditolak' }, { sesudah: SEGAR }).then(function () { UI.toast('Permintaan ditutup.'); segarkanLayar(); }).catch(UI.galat);
       });
     });
-    ctx.on('click', '[data-konfirmasi]', function (e, b) {
-      var r = cari(b.getAttribute('data-konfirmasi')); if (!r) return;
-      if (cocok) return pilihPasien(r, cocok);
-      T('inbox.chat', { nomor: r.nomor }).then(function (c) { pilihPasien(r, c.cocok); }).catch(UI.galat);
-    });
   }
-  /* Konfirmasi = pilih/daftarkan pasien → form Jadwal biasa → tandai Dikonfirmasi */
-  function pilihPasien(r, cocok) {
-    var api = UI.sheet({
-      judul: 'Konfirmasi reservasi',
-      isi: '<div class="tumpuk"><div class="banner biru">' + ik('info') + '<span><b>' + esc(r.nama) + '</b> · ' + esc(F.hariPanjang(r.tanggal)) + '<br>Keluhan: ' + esc(r.keluhan) + '<br>Kontak/RM: ' + esc(r.kontak) + '</span></div>' +
-        '<div class="lbl">Pilih pasien untuk jadwal ini</div>' +
-        (cocok.length ? cocok.map(function (p, i) { return '<button type="button" class="ib-pasien" data-p="' + i + '">' + M.avatar('', p.nama, 'k') + '<span class="grow" style="min-width:0;text-align:left"><b>' + esc(p.nama) + '</b><span class="muted kecil" style="display:block">' + esc(p.no_rm) + ' · cocok: ' + esc(p.alasan) + '</span></span>' + ik('chevron-right', 'k') + '</button>'; }).join('')
-          : '<div class="muted kecil">Tidak ada pasien terdaftar yang cocok dengan nomor, No. RM, atau nama ini.</div>') +
-        '<div class="baris wrap"><button type="button" class="btn ghost kecil" id="ibCariP">' + ik('search', 'k') + 'Cari pasien lain</button><button type="button" class="btn ghost kecil" id="ibBaruP">' + ik('user-plus', 'k') + 'Daftarkan pasien baru</button></div></div>',
-      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }],
-      saatBuka: function (b, a) {
-        $$('[data-p]', b).forEach(function (x) { x.onclick = function () { a.tutup(); bukaJadwal(r, cocok[+x.getAttribute('data-p')]); }; });
-        $('#ibCariP', b).onclick = function () { a.tutup(); bukaJadwal(r, null); };
-        $('#ibBaruP', b).onclick = function () {
-          a.tutup();
-          var wa = W.CC && CC.normWA(r.kontak) ? CC.normWA(r.kontak) : isTg(r.nomor) ? '' : r.nomor;    // kontak berupa No. HP → pakai itu, selain itu nomor WA pengirim (Telegram: kosong)
-          Form.pasien({ nama: r.nama, wa: wa }, function (p) { bukaJadwal(r, p); });
-        };
+  function pilihJam(r) {
+    var dok = ((Sesi.boot.master || {}).dokter || []), h = { d: '', t: r.tanggal, j: '' }, data = null, api;
+    if (!dok.length) return UI.toast('Belum ada dokter aktif. Minta Owner menambahkannya di Tim Klinik.', 'galat');
+    var chip = function (k, v, l, on, mati) { return '<button type="button" class="chip' + (on ? ' aktif' : '') + '" aria-pressed="' + !!on + '" data-' + k + '="' + esc(v) + '"' + (mati ? ' disabled' : '') + '>' + esc(l) + '</button>'; };
+    var gambar = function () {
+      var isi = '<div class="muted kecil" role="status">Memuat jam yang kosong…</div>';
+      if (data) {
+        var hari = data.hari.map(function (x) { return { tgl: x.tgl, jam: x.slot.filter(function (s) { return s.buka; }).map(function (s) { return s.jam; }) }; }).filter(function (x) { return x.jam.length; });
+        var kini = hari.filter(function (x) { return x.tgl === h.t; })[0] || hari.filter(function (x) { return x.tgl > h.t; })[0] || hari[0];
+        if (!kini) isi = '<div class="banner kuning">' + ik('info') + '<span>Dokter ini belum punya jam kosong dalam 30 hari. Pilih dokter lain.</span></div>';
+        else {
+          h.t = kini.tgl; if (kini.jam.indexOf(h.j) < 0) h.j = '';
+          isi = '<div class="lbl">Tanggal' + (kini.tgl === r.tanggal ? '' : ' (tanggal permintaan pasien penuh atau tidak praktik)') + '</div><div class="chips" data-gulir>' + hari.map(function (x) { return chip('t', x.tgl, F.hariPanjang(x.tgl).split(',')[0] + ' ' + F.tglPendek(x.tgl), x.tgl === h.t); }).join('') + '</div><div class="lbl">Jam kosong</div><div class="chips turun">' + kini.jam.map(function (x) { return chip('j', x, x, x === h.j); }).join('') + '</div>';
+        }
       }
+      var g = $('[data-gulir]', api.body), kiri = g ? g.scrollLeft : 0;
+      $('#pjIsi', api.body).innerHTML = isi; g = $('[data-gulir]', api.body); if (g) { var a = $('.aktif', g); g.scrollLeft = kiri || (a ? a.offsetLeft - g.offsetLeft - 40 : 0); }
+      $$('[data-d]', api.body).forEach(function (x) { var on = x.getAttribute('data-d') === h.d; x.classList.toggle('aktif', on); x.setAttribute('aria-pressed', String(on)); });
+    };
+    var muat = function (id) { h.d = id; data = null; gambar(); Q('resv.slot', { dokter_id: id }, { ttl: 0 }).then(function (x) { if (h.d === id) { data = x; gambar(); } }).catch(UI.galat); };
+    api = UI.sheet({
+      judul: 'Pilih jam untuk ' + depan(r.nama),
+      isi: '<div class="tumpuk"><div>Permintaan: <b>' + esc(F.hariPanjang(r.tanggal)) + '</b> · ' + esc(r.keluhan) + '</div><div class="lbl">Dokter</div><div class="chips turun">' + dok.map(function (d) { return chip('d', d.id, (d.gelar ? d.gelar + ' ' : '') + d.nama); }).join('') + '</div><div class="tumpuk s" id="pjIsi"></div></div>',
+      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Konfirmasi', ikon: 'check', aksi: function (a) { if (!h.j) return UI.toast('Pilih jamnya dulu.', 'galat'); a.tutup(); konfirmasiOnline(r, { dokter_id: h.d, tanggal: h.t, jam: h.j }); } }]
     });
-    return api;
-  }
-  function bukaJadwal(r, p) {
-    Form.jadwal({ pasien_id: p ? p.id : '', _pasien: p || null, tanggal: r.tanggal, jenis: 'Konsultasi', catatan: ('Reservasi WA: ' + r.keluhan).slice(0, 120) }, function (res, f) {
-      T('inbox.reservasi', { id: r.id, status: 'Dikonfirmasi', jadwal_id: res.id }).then(function () {
-        var dk = ((Sesi.boot.master || {}).dokter || []).filter(function (d) { return d.id === f.dokter_id; })[0];
-        var teks = 'Halo Kak ' + String(r.nama).split(' ')[0] + ', reservasi Anda di ' + Sesi.boot.klinik.nama + ' sudah kami konfirmasi:\n• ' + F.hariPanjang(f.tanggal) + ', pukul ' + f.jam + (dk ? '\n• Dokter: ' + (dk.gelar ? dk.gelar + ' ' : '') + dk.nama : '') + '\nMohon datang 10 menit lebih awal ya. Terima kasih 🙏';
-        try { sessionStorage.setItem('ib_draf_' + r.nomor, teks); } catch (e) { }
-        UI.toast('Reservasi dikonfirmasi. Pesan konfirmasi siap dikirim ke pasien.', 'ok', { label: 'Buka chat', fn: function () { Router.ke('#/inbox/' + encodeURIComponent(r.nomor)); } });
-        if (Router.saatIni.id === 'inbox') Router.muatUlang();
-      }).catch(UI.galat);
-    });
+    api.body.addEventListener('click', function (e) { var c = e.target.closest('[data-d],[data-t],[data-j]'); if (!c) return; if (c.hasAttribute('data-d')) return muat(c.getAttribute('data-d')); if (c.hasAttribute('data-t')) { h.t = c.getAttribute('data-t'); h.j = ''; } else h.j = c.getAttribute('data-j'); gambar(); });
+    muat(dok[0].id);
   }
   function simulasi() {
     UI.sheet({
@@ -250,7 +265,7 @@
       });
       ctx.on('keydown', '#ibIn', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && W.matchMedia('(hover: hover)').matches) { e.preventDefault(); kirim(); } });
       ctx.on('input', '#ibIn', function (e, i) { i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, 160) + 'px'; try { sessionStorage.setItem('ib_draf_' + nomor, i.value); } catch (x) { } });
-      pasangAksiResv(ctx, d.reservasi, d.cocok);
+      pasangAksiResv(ctx, d.reservasi);
       ctx.nanti(function () { W.scrollTo(0, D.body.scrollHeight); InboxWA.cek(); });
       clearInterval(W._ibChat);
       W._ibChat = setInterval(function () {                           // segarkan tiap 20 detik selama chat terbuka & tidak sedang mengetik
@@ -264,7 +279,7 @@
 
   /* ---------------- Angka merah di menu (pesan belum dibaca + reservasi menunggu) ---------------- */
   var InboxWA = W.InboxWA = {
-    _n: null,
+    _n: null, kartu: kartuResv, pasang: pasangAksiResv,                 // v2.3.0: dipakai kartu reservasi di Overview
     pantau: function () {
       this._n = this._r = null;                                         // v2.0.0: denyutnya digabung di Shell.pantau
       this.aktif = !!(Sesi.boot && Sesi.boot.menu.some(function (m) { return m.id === 'inbox'; }));
@@ -277,8 +292,9 @@
         self.badge(n);
         if (lama !== null && (n > lama || resvBaru)) {
           var diInbox = Router.saatIni && Router.saatIni.id === 'inbox';
-          if (diInbox && !UI.adaSheet() && !Router.saatIni.param[0]) Router.muatUlang();
-          else if (resvBaru) UI.toast('Ada reservasi baru yang menunggu konfirmasi.', 'info', { label: 'Lihat', fn: function () { Router.ke('#/inbox?tab=resv'); } });   // v2.2.0
+          if (resvBaru && Router.saatIni && Router.saatIni.id === 'dashboard') { Data._jaringan('dash.data', {}, Data.kunci('dash.data', {}), true).catch(function () { }); UI.toast('Reservasi baru masuk. Tekan Konfirmasi atau Tolak di bagian atas.', 'info'); }
+          else if (diInbox && !UI.adaSheet() && !Router.saatIni.param[0]) Router.muatUlang();
+          else if (resvBaru) UI.toast('Ada reservasi baru yang menunggu konfirmasi.', 'info', { label: 'Lihat', fn: function () { Router.ke('#/dashboard'); } });   // v2.2.0
           else if (!diInbox) UI.toast('Ada pesan WhatsApp / reservasi baru.', 'info', { label: 'Buka Inbox', fn: function () { Router.ke('#/inbox'); } });
         }
       }).catch(function () { });

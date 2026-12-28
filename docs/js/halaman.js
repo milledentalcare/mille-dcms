@@ -89,7 +89,7 @@
         ctx.el.innerHTML =
           '<div class="hal-head" style="margin-bottom:12px"><div><div class="h1 sapa-m">' + (me.peran === 'dokter' ? 'Jadwal Saya Hari Ini' : 'Overview') + '</div><div class="sub">' + esc(F.hariPanjang(d.hari)) + ' • ' + s.kunjungan_hari_ini + ' kunjungan terjadwal</div></div>' +
           (bisa(['owner', 'admin']) ? '<a class="btn kecil" href="#/jadwal" data-baru-jadwal>' + ik('calendar-plus') + 'Jadwal Baru</a>' : '') + '</div>' +
-          '<div class="tumpuk">' +
+          '<div class="tumpuk">' + (d.resv && d.resv.total && W.InboxWA ? '<section class="dash-resv" aria-label="Reservasi menunggu konfirmasi"><div class="kartu-head"><h2>Reservasi menunggu konfirmasi <span class="jml-ib">' + d.resv.total + '</span></h2><a class="btn teks kecil" href="#/inbox?tab=resv">Lihat semua</a></div><div class="resv-grid">' + d.resv.items.map(function (r) { return InboxWA.kartu(r, false, true); }).join('') + '</div></section>' : '') +   // v2.3.0
           '<section class="kartu dash-stat"><div class="kartu-head"><h2>Overview</h2><span class="muted kecil">Hari ini</span></div><div class="stats">' +
           stat('users', s.total_pasien.toLocaleString('id-ID'), 'Total Pasien', false, delta(s.pasien_baru_bulan, ' bln ini')) +
           stat('calendar-check', s.kunjungan_hari_ini, 'Kunjungan Hari Ini', false, delta(selisihKunj, ' vs kemarin')) +
@@ -118,6 +118,7 @@
               (d.keu.stok_kritis.length ? '<div class="antrean-mini">' + d.keu.stok_kritis.map(function (b) { return '<div><span class="kotak-ik">' + ik('package', 'k') + '</span><div class="grow" style="min-width:0"><div class="tebal trunc">' + esc(b.nama) + '</div><div class="muted kecil">Sisa ' + b.stok + ' ' + esc(b.satuan) + ' · min ' + b.stok_min + '</div></div><span class="badge ' + (/Habis|Kedaluwarsa$/.test(b.ket) ? 'merah' : 'kuning') + '">' + esc(b.ket) + '</span></div>'; }).join('') + '</div>' : kosong('package-check', 'Semua stok aman.')) + '</section>' : '') +
             '</div>' : '') +
           '</div>';
+        if (d.resv && W.InboxWA) InboxWA.pasang(ctx, d.resv.items);
         ctx.nanti(function () {
           var k = $('#karusel', ctx.el), t = $$('#titikK span', ctx.el);
           if (k) k.addEventListener('scroll', M.debounce(function () { var i = Math.round(k.scrollLeft / k.clientWidth); t.forEach(function (s, j) { s.classList.toggle('aktif', i === j); }); }, 60), { passive: true });

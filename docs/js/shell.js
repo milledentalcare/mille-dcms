@@ -359,7 +359,7 @@
         var telat = belum.filter(function (j) { return j.jam < kini; });
         var kasir = r.items.filter(function (j) { return j.status === 'Menunggu Kasir'; });
         var baris = [];
-        if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/inbox?tab=resv']);   // v2.2.0
+        if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/dashboard']);   // v2.2.0
         if (telat.length) baris.push(['triangle-alert', telat.length + ' pasien terlambat dari jam janji', '#/jadwal']);
         if (belum.length) baris.push(['calendar', belum.length + ' pasien belum hadir hari ini', '#/jadwal']);
         if (kasir.length) baris.push(['receipt', kasir.length + ' pasien menunggu kasir', b.menu.some(function (m) { return m.id === 'kasir'; }) ? '#/kasir' : '#/jadwal?status=Menunggu Kasir']);

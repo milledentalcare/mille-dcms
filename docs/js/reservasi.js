@@ -1,5 +1,5 @@
 /* =====================================================================
- * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.2.0)
+ * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.3.0)
  * ---------------------------------------------------------------------
  * Halaman publik tanpa login, terpisah dari aplikasi agar ringan di HP.
  * Memakai aksi publik resv.* di Logika.gs. Isian disimpan sementara di
@@ -54,7 +54,7 @@
   }
 
   /* ---------------- Keadaan ---------------- */
-  var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', dokter: '', tanggal: '', jam: '', kunci: '' };
+  var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', perluTeks: '', dokter: '', tanggal: '', jam: '', kunci: '' };
   var S = Object.assign({}, KOSONG, baca(SS, 'mdc_resv') || {}), opsi = baca(LS, 'mdc_resv_opsi'), langkah = 'awal', slot = {}, terakhir = baca(LS, 'mdc_resv_akhir'), hasil = null, pesanAtas = null, dariRingkas = false, sibuk = false;
   var URUT = { baru: ['kenalan', 'lahir', 'alamat', 'sehat', 'perlu', 'dokter', 'waktu', 'ringkas'], lama: ['cari', 'perlu', 'dokter', 'waktu', 'ringkas'] };
   function urut() { return URUT[S.tipe] || []; }
@@ -62,11 +62,10 @@
   function lahir() { return S.ly && S.lb && S.lt ? S.ly + '-' + S.lb + '-' + S.lt : ''; }
   function lahirSah() { var t = lahir(); if (!t) return false; var d = new Date(t + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === t && d.getTime() <= Date.now() + 7 * 36e5; }
   function dokterKini() { return opsi && opsi.dokter.filter(function (d) { return d.id === S.dokter; })[0]; }
-  function tindakanId() { return S.perlu.indexOf('t:') === 0 ? S.perlu.slice(2) : ''; }
-  function namaPerlu() {
-    if (S.perlu.indexOf('j:') === 0) return S.perlu.slice(2);
-    var n = ''; if (opsi) opsi.kategori.forEach(function (k) { k.tindakan.forEach(function (t) { if (t.id === tindakanId()) n = t.nama; }); }); return n;
-  }
+  /* 'j:Nama' = pilihan klinik, 'lain' = ditulis pasien sendiri (v2.3.0) */
+  function namaPerlu() { return S.perlu === 'lain' ? S.perluTeks.trim().replace(/\s+/g, ' ') : S.perlu.indexOf('j:') === 0 ? S.perlu.slice(2) : ''; }
+  function urlMaps() { var u = String(((opsi && opsi.klinik) || {}).maps || ''); return /^https:\/\/([a-z.]+\.)?(google\.(com|co\.id)|goo\.gl)\//i.test(u) ? u : ''; }
+  function tombolMaps(kelas) { var u = urlMaps(); return u ? '<a class="btn polos ' + kelas + '" href="' + esc(u) + '" target="_blank" rel="noopener">' + ik('map-pin') + 'Buka di Google Maps</a>' : ''; }
 
   /* ---------------- Data ---------------- */
   var muatOpsi = null;
@@ -74,22 +73,22 @@
     muatOpsi = api('resv.opsi').then(function (d) {
       var beda = JSON.stringify(d) !== JSON.stringify(opsi); opsi = d; simpan(LS, 'mdc_resv_opsi', d);
       if (S.dokter && !dokterKini()) S.dokter = '';
-      if (S.perlu && !namaPerlu()) S.perlu = '';
+      if (S.perlu.indexOf('t:') === 0) S.perlu = '';
       if (beda && ['awal', 'perlu', 'dokter'].indexOf(langkah) >= 0) gambar(true);
       return d;
     });
     muatOpsi.catch(function () { if (!opsi && ['perlu', 'dokter'].indexOf(langkah) >= 0) { pesanAtas = { j: 'merah', t: 'Daftar pilihan belum bisa dimuat. Periksa sinyal internet Anda.', ulang: true }; gambar(true); } });
     return muatOpsi;
   }
-  function kunciSlot(d) { return (d || S.dokter) + '|' + tindakanId(); }
+  function kunciSlot(d) { return d || S.dokter; }
   /* Ambil jadwal lebih dulu untuk semua dokter praktik, supaya layar jam langsung terisi. */
   function siapkanSlot() {
     if (!opsi || !S.perlu) return;
     var minta = opsi.dokter.filter(function (d) { return d.hari.some(Boolean) && basi(slot[kunciSlot(d.id)]); }).slice(0, 10); if (!minta.length) return;
     minta.forEach(function (d) { ambilSlot(d.id, minta.length > 1); });
     if (minta.length > 1) {
-      var t = tindakanId(), ks = minta.map(function (d) { return kunciSlot(d.id); });
-      api('batch', { calls: minta.map(function (d) { return { action: 'resv.slot', payload: { dokter_id: d.id, tindakan_id: t } }; }) }).then(function (h) {
+      var ks = minta.map(function (d) { return kunciSlot(d.id); });
+      api('batch', { calls: minta.map(function (d) { return { action: 'resv.slot', payload: { dokter_id: d.id } }; }) }).then(function (h) {
         ks.forEach(function (k, i) { slot[k] = h[i] && h[i].ok ? { t: Date.now(), d: h[i].data } : null; }); slotTiba();
       }, function () { ks.forEach(function (k) { slot[k] = null; }); if (langkah === 'waktu') ambilSlot(S.dokter); });
     }
@@ -98,7 +97,7 @@
   function ambilSlot(id, hanyaTandai) {
     var k = kunciSlot(id), lama = slot[k]; if (lama && lama.jalan) return;
     slot[k] = { t: lama ? lama.t : 0, d: lama && lama.d, jalan: true }; if (hanyaTandai) return;
-    api('resv.slot', { dokter_id: id, tindakan_id: tindakanId() }).then(function (d) { slot[k] = { t: Date.now(), d: d }; slotTiba(); }, function (e) {
+    api('resv.slot', { dokter_id: id }).then(function (d) { slot[k] = { t: Date.now(), d: d }; slotTiba(); }, function (e) {
       slot[k] = lama && lama.d ? { t: lama.t, d: lama.d } : null;
       if (langkah === 'waktu' && k === kunciSlot() && !slot[k]) { pesanAtas = { j: 'merah', t: e.message, ulang: true }; gambar(true); }
     });
@@ -116,7 +115,7 @@
     akar.innerHTML = kepala() + (i >= 0 ? '<div class="maju" style="--p:' + Math.round((i + 1) / u.length * 100) + '%"><small>Langkah ' + (i + 1) + ' dari ' + u.length + '</small><i></i></div>' : '') +
       '<section class="isi" id="isi" tabindex="-1">' + (p ? '<div class="info ' + p.j + '" role="alert">' + ik('triangle-alert') + '<div>' + esc(p.t) + (p.ulang ? '<br><button class="btn polos" data-a="muat">Coba lagi</button>' : '') + (p.html || '') + '</div></div>' : '') + isi + '</section>' + (kaki || '');
   }
-  function kakiLangkah(teks) { return '<div class="kaki"><button class="btn polos" data-a="mundur" aria-label="Kembali ke langkah sebelumnya">' + ik('chevron-left') + 'Kembali</button><button class="btn utama" data-a="lanjut">' + esc(teks || (dariRingkas && langkah !== 'perlu' && langkah !== 'dokter' ? 'Simpan' : 'Lanjut')) + '</button></div>'; }
+  function kakiLangkah(teks) { return '<div class="kaki"><button class="btn polos" data-a="mundur" aria-label="Kembali ke langkah sebelumnya">' + ik('chevron-left') + 'Kembali</button><button class="btn utama" data-a="lanjut">' + esc(teks || (dariRingkas && langkah !== 'dokter' ? 'Simpan' : 'Lanjut')) + '</button></div>'; }
   function judul(a, b) { return '<h1>' + a + '</h1>' + (b ? '<p class="sub">' + b + '</p>' : ''); }
   function field(k, label, isi, bantu, ops) { return '<div class="field" data-f="' + k + '"><label' + (/id="/.test(isi) ? ' for="f_' + k + '"' : '') + '>' + label + (ops ? ' <span class="opsional">(boleh dikosongkan)</span>' : '') + '</label>' + isi + (bantu ? '<div class="bantu">' + bantu + '</div>' : '') + '<div class="salah" role="alert"></div></div>'; }
   function input(k, atr) { return '<input class="in" id="f_' + k + '" data-k="' + k + '" value="' + esc(S[k]) + '" ' + (atr || '') + '>'; }
@@ -137,7 +136,7 @@
         '<button class="pilih awal" data-a="baru"><span class="bulat">' + ik('user-plus') + '</span><span class="grow"><b>Pasien Baru</b><small>Belum pernah berobat di klinik ini</small></span>' + ik('chevron-right') + '</button>' +
         '<button class="pilih awal" data-a="lama"><span class="bulat">' + ik('user-round') + '</span><span class="grow"><b>Pasien Lama</b><small>Sudah pernah berobat di sini. Cukup nomor WhatsApp dan tanggal lahir.</small></span>' + ik('chevron-right') + '</button>' +
         '<div class="info" style="margin-top:16px">' + ik('info') + '<div>Reservasi menjadi pasti setelah <b>dikonfirmasi Admin</b>. Data Anda hanya dipakai klinik.</div></div>' +
-        (k.alamat || k.jam ? '<p class="alamat">' + [k.alamat, k.jam].filter(Boolean).map(esc).join('<br>') + '</p>' : ''));
+        (k.alamat || k.jam ? '<p class="alamat">' + [k.alamat, k.jam].filter(Boolean).map(esc).join('<br>') + '</p>' : '') + (urlMaps() ? '<div class="tengah">' + tombolMaps('') + '</div>' : ''));
     },
     kenalan: function () { layar(judul('Siapa nama Anda?', 'Isi data pasien yang akan diperiksa.') + field('nama', 'Nama lengkap', input('nama', 'autocomplete="name" autocapitalize="words" maxlength="80" placeholder="Sesuai KTP"')) + isianWA('Kabar konfirmasi dikirim ke nomor ini.') + '<div class="jebakan" aria-hidden="true"><label>Situs <input id="situs" tabindex="-1" autocomplete="off"></label></div>', kakiLangkah()); },
     lahir: function () { layar(judul('Tanggal lahir dan jenis kelamin') + isianLahir() + '<fieldset class="field" data-f="jk"><legend>Jenis kelamin</legend><div class="dua" role="radiogroup">' + radio('jk', 'P', '<span class="grow"><b>Perempuan</b></span>' + tanda()) + radio('jk', 'L', '<span class="grow"><b>Laki-laki</b></span>' + tanda()) + '</div><div class="salah" role="alert"></div></fieldset>', kakiLangkah()); },
@@ -154,9 +153,8 @@
       var KET = { konsultasi: 'Periksa gigi, atau belum tahu perlu perawatan apa', kontrol: 'Kunjungan lanjutan setelah perawatan' };
       layar(judul('Untuk keperluan apa?', 'Belum yakin? Pilih Konsultasi, nanti dokter yang menentukan.') + '<div class="field" data-f="keperluan"><div class="salah" role="alert" style="margin:0 0 10px"></div><div role="radiogroup" aria-label="Keperluan">' +
         opsi.jenis.map(function (j) { var n = KET[j.toLowerCase()]; return radio('perlu', 'j:' + j, '<span class="grow"><b>' + esc(j) + '</b>' + (n ? '<small>' + n + '</small>' : '') + '</span>' + tanda()); }).join('') +
-        (opsi.kategori.length ? '<h2>Atau pilih perawatan tertentu</h2>' + opsi.kategori.map(function (k) {
-          return '<details class="kel"' + (k.tindakan.some(function (t) { return 't:' + t.id === S.perlu; }) ? ' open' : '') + '><summary><span class="grow">' + esc(k.nama) + '</span>' + ik('chevron-right') + '</summary><div class="dlm">' + k.tindakan.map(function (t) { return radio('perlu', 't:' + t.id, '<span class="grow"><b>' + esc(t.nama) + '</b></span>' + tanda()); }).join('') + '</div></details>';
-        }).join('') : '') + '</div></div>', kakiLangkah());
+        radio('perlu', 'lain', '<span class="grow"><b>Tulis sendiri</b><small>Bila keperluan Anda tidak ada di atas</small></span>' + tanda()) + '</div>' +
+        (S.perlu === 'lain' ? '<div class="tulis"><label for="f_perluTeks">Keperluan Anda</label>' + input('perluTeks', 'maxlength="60" autocomplete="off" autocapitalize="sentences" placeholder="Contoh: pasang behel"') + '</div>' : '') + '</div>', kakiLangkah());
     },
     dokter: function () {
       if (!opsi) return layar(judul('Pilih dokter') + tulang(3, 1), kakiLangkah());
@@ -188,8 +186,9 @@
       var k = (opsi && opsi.klinik) || {}, w = wa62(k.telepon), t = 'Halo ' + (k.nama || '') + ', saya ingin bertanya tentang reservasi ' + tglPanjang(hasil.tanggal) + ' pukul ' + hasil.jam + ' dengan ' + hasil.dokter + '.';
       layar('<div class="hasil"><div class="lencana ' + H[0] + '">' + ik(H[1]) + '</div><span class="status ' + H[0] + '">' + H[3] + '</span>' + judul(H[2], H[4]) +
         '<div class="ringkas"><div><span class="grow"><small>Tanggal dan jam</small><b>' + esc(tglPanjang(hasil.tanggal)) + ', pukul ' + esc(hasil.jam) + '</b></span></div><div><span class="grow"><small>Dokter</small><b>' + esc(hasil.dokter) + '</b></span></div>' + (k.alamat ? '<div><span class="grow"><small>Alamat klinik</small><b>' + esc(k.alamat) + '</b></span></div>' : '') + '</div><div class="tumpuk">' +
+        (hasil.status === 'dikonfirmasi' ? tombolMaps('lebar') : '') +
         (hasil.status === 'menunggu' ? '<button class="btn lebar" data-a="cek">Periksa status sekarang</button>' : hasil.status === 'dikonfirmasi' ? '' : '<button class="btn lebar" data-a="lagi">Pilih jam lain</button>') +
-        (w ? '<a class="btn polos lebar" href="https://wa.me/' + w + '?text=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'Chat klinik</a>' : '') +
+        (w ? '<a class="btn polos lebar" href="https://wa.me/' + w + '?text=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'Chat klinik</a>' : '') + (hasil.status === 'menunggu' ? tombolMaps('lebar') : '') +
         (hasil.status === 'menunggu' || hasil.status === 'dikonfirmasi' ? '<button class="btn polos lebar" data-a="lagi">Buat reservasi lain</button>' : '') + '</div></div>');
     }
   };
@@ -233,7 +232,7 @@
     alamat: function (f) { if (S.alamat.trim().length < 5) f.alamat = 'Alamat belum diisi'; var n = S.nik.replace(/\D/g, ''); if (S.nik && n.length !== 16) f.nik = 'NIK harus 16 angka, atau kosongkan saja'; },
     sehat: function (f) { if (!S.adaAlergi) f.alergi = 'Pilih salah satu'; else if (S.adaAlergi === 'ada' && S.alergi.trim().length < 3) f.alergi = 'Tuliskan alergi atau kondisinya'; if (S.keluhan.trim().length < 3) f.keluhan = 'Tuliskan keluhan singkat'; },
     cari: function (f) { if (!wa62(S.wa)) f.wa = 'Nomor belum benar. Contoh: 081234567890'; if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; },
-    perlu: function (f) { if (!S.perlu) f.keperluan = 'Pilih salah satu keperluan'; },
+    perlu: function (f) { if (!S.perlu) f.keperluan = 'Pilih salah satu keperluan'; else if (S.perlu === 'lain' && namaPerlu().length < 3) f.keperluan = 'Tuliskan keperluan Anda'; },
     dokter: function (f) { if (!S.dokter) f.dokter_id = 'Pilih salah satu dokter'; },
     waktu: function (f) { if (!S.jam) f.jam = 'Pilih salah satu jam yang bertanda Tersedia'; },
     ringkas: function () { }
@@ -242,7 +241,7 @@
   function maju() {
     var u = urut(), i = u.indexOf(langkah);
     // sesudah "Ubah" dari ringkasan: kembali ke ringkasan bila semua masih lengkap
-    if (dariRingkas && S.jam && langkah !== 'perlu' && langkah !== 'dokter') { dariRingkas = false; return ke('ringkas'); }
+    if (dariRingkas && S.jam && langkah !== 'dokter') { dariRingkas = false; return ke('ringkas'); }
     ke(u[i + 1]);
   }
   function lanjut() {
@@ -253,16 +252,22 @@
       tunggu(true, 'Memeriksa…');
       return api('resv.cekPasien', { wa: S.wa, tgl_lahir: lahir() }).then(function (d) {
         tunggu(false); if (d.cocok) { pesanAtas = null; return maju(); }
-        pesanAtas = { j: 'oranye', t: 'Data belum ditemukan. Periksa lagi nomor WhatsApp dan tanggal lahir Anda.', html: '<br>Masih belum ketemu? Tidak apa-apa, lanjutkan saja sebagai pasien baru.<br><button class="btn polos" data-a="jadiBaru">Lanjut sebagai Pasien Baru</button>' }; gambar();
+        alihBaru();
       }, galat);
     }
     if (langkah === 'ringkas') return kirim();
     maju();
   }
+  /* v2.3.0: data pasien lama tidak ditemukan → langsung diteruskan sebagai Pasien Baru; nomor, tanggal lahir, dan pilihan jam tetap terisi. */
+  function alihBaru() {
+    S.tipe = 'baru'; dariRingkas = false; catat(); ke('kenalan');
+    pesanAtas = { j: 'biru', t: 'Data Anda belum ada di sistem kami, jadi kami lanjutkan sebagai Pasien Baru. Nomor WhatsApp dan tanggal lahir sudah terisi, tinggal lengkapi sedikit lagi.', html: '<br><button class="btn polos" data-a="lama">Salah ketik? Periksa lagi</button>' };
+    gambar();
+  }
   function galat(e) { tunggu(false); pesanAtas = { j: 'merah', t: e.message }; gambar(); }
   function kirim() {
     if (!S.kunci) S.kunci = acak(); catat(); tunggu(true, 'Mengirim…');
-    var d = { tipe: S.tipe, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, tindakan_id: tindakanId(), jenis: S.perlu.indexOf('j:') === 0 ? S.perlu.slice(2) : '', tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
+    var d = { tipe: S.tipe, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, jenis: namaPerlu(), tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
     if (S.tipe === 'baru') { d.nama = S.nama; d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
     api('resv.kirim', { data: d }).then(function (r) {
       tunggu(false); hasil = r; terakhir = { id: r.id, kunci: S.kunci }; simpan(LS, 'mdc_resv_akhir', terakhir);
@@ -270,7 +275,7 @@
       api('resv.kabari').catch(function () { });                       // Telegram staf, tanpa ditunggu pasien
     }, function (e) {
       if (e.code === 'SLOT_PENUH') { tunggu(false); slot = {}; S.jam = ''; catat(); pesanAtas = { j: 'oranye', t: e.message }; return ke('waktu'); }
-      if (e.code === 'TIDAK_COCOK') { tunggu(false); ke('cari'); pesanAtas = { j: 'oranye', t: e.message }; return gambar(); }
+      if (e.code === 'TIDAK_COCOK') { tunggu(false); return alihBaru(); }
       galat(e);
     });
   }
@@ -285,7 +290,6 @@
   /* ---------------- Peristiwa ---------------- */
   var AKSI = {
     baru: function () { S.tipe = 'baru'; catat(); ke('kenalan'); }, lama: function () { S.tipe = 'lama'; catat(); ke('cari'); },
-    jadiBaru: function () { S.tipe = 'baru'; pesanAtas = null; catat(); ke('kenalan', true); },
     lanjut: lanjut, mundur: function () { if (!sibuk) { var u = urut(), i = u.indexOf(langkah); if (dariRingkas) { dariRingkas = false; if (S.jam && S.dokter) return ke('ringkas', true); } ke(i > 0 ? u[i - 1] : 'awal', true); } },
     ubah: function (b) { dariRingkas = langkah === 'ringkas'; ke(b.getAttribute('data-ke')); },
     muat: function () { pesanAtas = null; if (langkah === 'hasil') { gambar(true); return cekStatus(); } gambar(true); if (langkah === 'waktu') ambilSlot(S.dokter); else ambilOpsi(); },
@@ -295,13 +299,13 @@
   akar.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]'); if (b) { if (!b.disabled) AKSI[b.getAttribute('data-a')](b); return; }
     b = e.target.closest('[data-r]'); if (!b || b.disabled) return;
-    var k = b.getAttribute('data-r'), v = b.getAttribute('data-v'); if (S[k] !== v && (k === 'perlu' || k === 'dokter')) { S.jam = ''; }
+    var k = b.getAttribute('data-r'), v = b.getAttribute('data-v'); if (S[k] !== v && k === 'dokter') { S.jam = ''; }
     if (k === 'tanggal' && S.tanggal !== v) S.jam = '';
     S[k] = v; catat(); var f = b.closest('[data-f]'); if (f) f.classList.remove('err');
     if (k === 'tanggal') { gambarWaktu(); return; }
     if (k === 'adaAlergi') { gambar(true); if (v === 'ada') $('#f_alergi').focus(); return; }
+    if (k === 'perlu') { gambar(true); if (v === 'lain') { var ip = $('#f_perluTeks'); ip.focus(); ip.scrollIntoView({ block: 'center' }); } siapkanSlot(); return; }   // jadwal diambil lebih dulu, sebelum pasien sampai di layar jam
     $$('[data-r="' + k + '"]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
-    if (k === 'perlu') siapkanSlot();                                  // jadwal diambil lebih dulu, sebelum pasien sampai di layar jam
   });
   function ubahIsian(e) { var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return; S[k] = e.target.value; catat(); var f = e.target.closest('[data-f]'); if (f) f.classList.remove('err'); }
   akar.addEventListener('input', ubahIsian); akar.addEventListener('change', ubahIsian);

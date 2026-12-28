@@ -1,4 +1,4 @@
-/* Halaman reservasi pasien (v2.2.0) — sage, krem, tembaga. Mobile dulu, satu langkah satu layar. */
+/* Halaman reservasi pasien (v2.3.0) — sage, krem, tembaga. Mobile dulu, satu langkah satu layar. */
 :root {
   --sage: #D8E2DD; --sage-2: #C3D2CC; --krem: #F6F1E7; --krem-2: #EFE3D0; --putih: #FFFDF8;
   --tinta: #24383A; --teks-2: #50656A; --hijau: #3E5A5C; --garis: #D9D2C2;
@@ -55,13 +55,9 @@ h2 { font-size: 17px; margin: 24px 0 10px; }
 .dua { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dua .pilih { margin: 0; }
 
-details.kel { border: 2px solid var(--garis); border-radius: 18px; background: var(--putih); margin-bottom: 10px; overflow: hidden; }
-details.kel > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 15px 16px; min-height: 58px; font-weight: 700; cursor: pointer; }
-details.kel > summary::-webkit-details-marker { display: none; }
-details.kel > summary .grow { flex: 1; }
-details.kel > summary .ik { transition: transform .2s; }
-details.kel[open] > summary .ik { transform: rotate(90deg); }
-details.kel .dlm { padding: 0 10px 4px; }
+.tulis { margin: 4px 0 6px; }
+.tulis label { display: block; font-weight: 700; margin-bottom: 7px; }
+.tengah { text-align: center; margin-top: 10px; }
 
 h1 + .field { margin-top: 18px; }
 .field { margin: 0 0 20px; border: 0; padding: 0; min-width: 0; }

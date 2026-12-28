@@ -666,3 +666,11 @@ body:has(.login-wrap)::before { height: 38vh; } body:has(.login-wrap)::after { h
 @media (min-width: 640px) { .sheet-foot { border-radius: 0 0 var(--r-xl) var(--r-xl); } }
 @media (max-width: 719px) { .tabel-wrap:has(> table.kartu-m) { overflow: visible; } }
 .kasir-baris .mono, .tabel .mono { color: var(--muted); } [data-tema="gelap"] .tabel tr.klik:hover .muted, [data-tema="gelap"] .tabel tr.klik:hover .mono { color: var(--text); }
+/* v2.3.0: reservasi di Overview, tombol besar sekali tekan */
+.dash-resv > .kartu-head { margin-bottom: 10px; }
+.resv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 12px; align-items: start; }
+.resv-tombol { display: flex; flex-wrap: wrap; gap: 8px; } .resv-tombol .btn { min-height: 46px; padding-inline: 14px; } .resv-tombol .utama { flex: 1 1 140px; }
+.resv-proses { display: flex; align-items: center; gap: 10px; min-height: 46px; font-weight: 600; color: var(--muted, #50656A); }
+.putar-k { width: 18px; height: 18px; flex: none; border: 2.5px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: putar-k .8s linear infinite; }
+@keyframes putar-k { to { transform: rotate(1turn); } }
+.resv-data summary { cursor: pointer; font-size: 13.5px; font-weight: 600; min-height: 32px; display: flex; align-items: center; } .resv-data .ib-data { margin-top: 4px; }

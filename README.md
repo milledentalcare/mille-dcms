@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.2.0
+# Mille Dental Care Management System (MDCMS) v2.3.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.3.0: konfirmasi reservasi sekali klik dari Overview, kabar otomatis ke pasien, batas jam per shift, dan titik Google Maps. **Backend dan `docs/` berubah.**
 v2.2.0: halaman reservasi pasien (`docs/reservasi/`), durasi slot per dokter dan per tindakan, dan keuangan disembunyikan dari Admin. **Backend dan `docs/` berubah.**
 v2.1.0: tampilan baru sage, krem, dan tembaga (PRD 7A). **Hanya folder `docs/` yang berubah**; backend tetap v2.0.0.
 v2.0.0: menu disederhanakan, stok obat & resep, DP & pelunasan pengganti cicilan, kwitansi langsung tampil (cetak/PDF/WhatsApp),
@@ -31,7 +32,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56) |
 
 ## Pemasangan
 
@@ -84,6 +85,15 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.3.0 (reservasi lebih mudah)
+
+1. **Overview Owner dan Admin** menampilkan reservasi yang menunggu. *Konfirmasi* mendaftarkan pasien, membuat jadwal, dan mengabari pasien dalam satu klik.
+2. **Kabar otomatis** saat dikonfirmasi atau ditolak lewat Fonnte atau bot Telegram, dikirim di luar LockService. Tanpa token Fonnte, muncul satu tombol WhatsApp berisi pesan jadi.
+3. **Halaman pasien:** pilihan perawatan tertentu dihapus, keperluan bisa ditulis sendiri, dan pasien lama yang tidak terdaftar dialihkan ke Pasien Baru.
+4. **Jam mulai terakhir** reservasi online: `resv_batas_1` (11:00) dan `resv_batas_2` (19:00), diubah di *Profil Klinik → Pengaturan*.
+5. **Titik Google Maps** (`maps_url`) di *Profil Klinik*, dipakai halaman reservasi, pesan konfirmasi, dan asisten AI.
+6. **Skema tidak berubah.** Upgrade: tempel ulang 6 berkas `backend/` → Deploy → New version → ganti `docs/` (pertahankan `docs/js/config.js`).
 
 ## Pembaruan v2.2.0 (reservasi online, durasi slot, hak akses Admin)
 

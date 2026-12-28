@@ -23,6 +23,11 @@ function daftarAksiIntegrasi_() {
   var asli = CC.A['inbox.balas'];
   if (asli && !asli._server) CC.A['inbox.balas'] = { roles: asli.roles, tulis: true, tanpaKunci: true, _server: true, _asli: asli.fn, fn: apiInboxBalas_ };
   // v2.2.0: kabar reservasi online ke Telegram staf (dipanggil diam-diam oleh halaman pasien, di luar waktu tunggunya)
+  // v2.3.0: konfirmasi/tolak reservasi → kabar WhatsApp ke pasien dikirim saat itu juga, di luar kunci
+  ['resv.konfirmasi', 'resv.tolak'].forEach(function (n) {
+    var a = CC.A[n]; if (!a || a._server) return;
+    CC.A[n] = { roles: a.roles, tulis: true, tanpaKunci: true, _server: true, _asli: a.fn, fn: function (ctx, d) { return apiResvProses_(n, ctx, d); } };
+  });
   CC.A['resv.kabari'] = { publik: true, tulis: true, tanpaKunci: true, fn: function () { kabarResvTg_(); return { ok: true }; } };
 }
 
@@ -389,4 +394,19 @@ function apiInboxBalas_(ctx, d) {
   kunci_(function () { CC.waTandaiKirim(r.id, ok, ket); });
   r.terkirim = ok; if (!ok) r.galat = 'Pesan tercatat, tetapi Fonnte gagal mengirim: ' + ket;
   return r;
+}
+/** v2.3.0: proses reservasi di dalam kunci, lalu kabari pasien di luar kunci. Reservasi tetap tersimpan walau pesan gagal;
+ *  bila gagal, balasan membawa tautan wa.me agar Admin bisa mengabari dengan satu ketukan. */
+function apiResvProses_(nama, ctx, d) {
+  var r = kunci_(function () { return CC.A[nama]._asli(ctx, d); }), w = r.wa;
+  if (!w || !w.log_id) return r;
+  var l = DB.get('Log_WA', w.log_id), h = { ok: false, ket: 'Log pesan tidak ditemukan' };
+  if (l) h = CC.kanalDari(l.tujuan) === 'telegram' ? tgKirimKontak_(l.tujuan, String(l.pesan)) : waKirim_(l.tujuan, String(l.pesan));
+  try { kunci_(function () { CC.resvTandaiKabar(w.log_id, h.ok, h.ket); }); } catch (e) { console.error('Status kabar reservasi: ' + e.message); }
+  w.terkirim = h.ok; if (!h.ok) w.galat = h.ket;
+  return r;
+}
+function waKirim_(nomor, pesan) {
+  try { var s = fonnte_('send', { target: String(nomor), message: pesan, countryCode: '62' }), ok = s.code === 200 && !!s.j.status; return { ok: ok, ket: ok ? '' : String(s.j.reason || s.j.detail || ('HTTP ' + s.code)) }; }
+  catch (e) { return { ok: false, ket: e.message }; }
 }

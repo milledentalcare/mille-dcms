@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.2.0';
+var APP_VERSION = '2.3.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -354,7 +354,8 @@ function pemicuHangat() {
 function kirimAntreanWA_() {
   var token = prop_('FONNTE_TOKEN'); if (!token) return 'tanpa token';
   pasangEnv_();
-  var antre = DB.all('Log_WA').filter(function (l) { return l.status === 'Antri'; }).slice(0, 15);
+  var macet = Utilities.formatDate(new Date(Date.now() - 600000), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');   // v2.3.0: kabar reservasi yang terputus > 10 menit dikirim di sini
+  var antre = DB.all('Log_WA').filter(function (l) { return String(l.tujuan).indexOf('tg:') !== 0 && (l.status === 'Antri' || (l.status === 'Mengirim' && String(l.waktu) < macet)); }).slice(0, 15);
   if (!antre.length) return 'kosong';
   var hasil = {};
   antre.forEach(function (l, i) {

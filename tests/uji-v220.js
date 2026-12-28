@@ -23,9 +23,9 @@ const baru = x => ({ tipe: 'baru', nama: 'Siti Aminah', wa: '0812-7000-' + Strin
 const kirim = d => S.post('resv.kirim', { data: d });
 
 console.log('\n# Durasi slot');
-cek('dokter tanpa pengaturan memakai 30 menit', buka(slot(D1)) === '09:00 09:30 10:00 10:30 11:00 11:30', slot(D1));
+cek('dokter tanpa pengaturan memakai 30 menit', buka(slot(D1)) === '09:00 09:30 10:00 10:30 11:00', slot(D1));
 const s2 = slot(D2);
-cek('dokter 60 menit; Shift 1 + 2 yang bersambung jadi satu rentang', buka(s2).startsWith('09:00 10:00 11:00') && buka(s2).endsWith('20:00') && s2.length === 12, s2);
+cek('dokter 60 menit; Shift 1 + 2 yang bersambung jadi satu rentang', buka(s2) === '09:00 10:00 11:00 15:00 16:00 17:00 18:00 19:00', s2);
 const t0 = tdk[0], simpanT = v => S.post('master.simpan', { tabel: 'tindakan', data: { ...t0, durasi_khusus: v } }, T);
 ok(simpanT(90), 'durasi khusus tindakan tersimpan');
 cek('durasi khusus menggantikan durasi dokter, hanya jam yang muat', buka(slot(D1, t0.id)) === '09:00 09:30 10:00 10:30' && buka(slot(D2, t0.id)).endsWith('19:00'), slot(D1, t0.id));
@@ -35,7 +35,7 @@ cek('durasi tersedia di master ringkas untuk formulir', S.post('auth.boot', {}, 
 
 console.log('\n# Halaman publik: pilihan & privasi');
 const op = ok(S.post('resv.opsi', {}), 'pilihan bisa dibuka tanpa login');
-cek('berisi dokter, keperluan, klinik', op.dokter.length === 2 && op.kategori.length > 0 && op.jenis.indexOf('Konsultasi') === 0 && op.klinik.nama);
+cek('berisi dokter, keperluan, klinik', op.dokter.length === 2 && op.kategori.length === 0 && op.jenis.indexOf('Konsultasi') === 0 && op.klinik.nama);
 cek('tanpa tarif, SIP, nomor WA dokter', !/tarif|"sip"|"wa"/.test(JSON.stringify(op)));
 cek('nama jenis "Tindakan" tidak membingungkan pasien', !op.jenis.includes('Tindakan'));
 
@@ -103,8 +103,8 @@ cek('menebak tanggal lahir dibatasi', kena === 'TERLALU_SERING');
 console.log('\n# Pasien baru yang ternyata sudah terdaftar');
 const r4 = ok(kirim(baru({ nama: 'pasien manual', wa: '081299998888', tanggal: tgl(3) })), 'mengisi sebagai Pasien Baru');
 const e4 = S.post('resv.konfirmasi', { id: r4.id }, TA).error;
-cek('admin diminta memilih, tidak dobel diam-diam', e4.code === 'PILIH_PASIEN' && e4.fields.kandidat[0].id === pX, e4);
-cek('memilih data yang ada', S.post('resv.konfirmasi', { id: r4.id, pasien_id: pX }, TA).data.pasien_id === pX && sel('Pasien', pX, 'nama') === 'Pasien Manual' && sel('Pasien', pX, 'alamat') === '');
+cek('tanggal lahir berbeda: admin diminta memilih, tidak dobel diam-diam', e4.code === 'PILIH_PASIEN' && e4.fields.kandidat[0].id === pX, e4);
+cek('memilih data yang ada: nama & tanggal lahir lama tidak ditimpa, yang kosong dilengkapi', S.post('resv.konfirmasi', { id: r4.id, pasien_id: pX }, TA).data.pasien_id === pX && sel('Pasien', pX, 'nama') === 'Pasien Manual' && sel('Pasien', pX, 'tgl_lahir') === '1985-01-02' && sel('Pasien', pX, 'alamat') === 'Jl. Melati 5');
 
 console.log('\n# Batas wajar');
 const w = '081266667777', hs = [1, 2, 3, 4].map(i => kirim(baru({ wa: w, tanggal: tgl(4), jam: ['', '09:00', '09:30', '10:00', '10:30'][i] })));
