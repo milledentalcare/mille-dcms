@@ -101,7 +101,7 @@ function sinkronSkema_(ss, hanyaKurang) {
 }
 
 /** Sinkron skema saja (pakai setelah memperbarui kode ke versi baru). */
-function sinkronSkema() { var r = sinkronSkema_(ss_()); PROPS.setProperty('SKEMA_VERSI', APP_VERSION); _PROP = null; bersihkanCache(); Logger.log('✅ Skema sinkron. Tab baru: ' + (r.tabBaru.join(', ') || '-') + ', kolom baru: ' + r.kolomBaru); }
+function sinkronSkema() { var r = sinkronSkema_(ss_()); if (modeSupabase_()) sbSkema_(); PROPS.setProperty('SKEMA_VERSI', APP_VERSION); _PROP = null; bersihkanCache(); Logger.log('✅ Skema sinkron. Tab baru: ' + (r.tabBaru.join(', ') || '-') + ', kolom baru: ' + r.kolomBaru); }
 
 /** Data master awal: upsert berdasarkan id, tidak menimpa data yang sudah ada. */
 function isiDataAwal_() {
@@ -174,6 +174,7 @@ function pasangPemicu() {
 }
 /** Backup harian: salinan spreadsheet ke folder Backup, simpan 14 terakhir. */
 function backupHarian() {
+  try { cerminkanSupabase_(); } catch (e) { console.error('Cermin sebelum backup: ' + e); }   // v2.4.0: backup tetap lengkap saat memakai Supabase
   var folder = DriveApp.getFolderById(prop_('FOLDER_BACKUP'));
   DriveApp.getFileById(prop_('SPREADSHEET_ID')).makeCopy('Backup MDCMS ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), folder);
   var files = [], it = folder.getFiles(); while (it.hasNext()) files.push(it.next());

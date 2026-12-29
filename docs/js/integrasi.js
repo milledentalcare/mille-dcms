@@ -41,7 +41,7 @@
   /* =====================================================================
    * HALAMAN INTEGRASI
    * ===================================================================== */
-  var TAB = [['ringkas', 'Ringkasan', 'plug'], ['google', 'Login Google', 'log-in'], ['wa', 'WhatsApp', 'message-circle'], ['ai', 'AI', 'sparkles'], ['telegram', 'Telegram', 'bot']];
+  var TAB = [['ringkas', 'Ringkasan', 'plug'], ['google', 'Login Google', 'log-in'], ['wa', 'WhatsApp', 'message-circle'], ['ai', 'AI', 'sparkles'], ['telegram', 'Telegram', 'bot'], ['database', 'Database', 'database']];
   var KET_NOTIF = {
     h1: 'Pengingat jadwal kunjungan sebelum hari H.', kontrol: 'Ajakan kontrol rutin (ortho tiap 4 minggu, scaling tiap 6 bulan).',
     pelunasan: 'Pengingat halus untuk pasien yang sudah DP tetapi belum melunasi (maks. sekali sebulan).',
@@ -56,12 +56,13 @@
       var h = W.HST.integrasi = W.HST.integrasi || { tab: 'ringkas' };
       return Q('integrasi.status', {}, { ttl: 0 }).then(function (d) {
         if (ctx.basi()) return;
-        var head = '<div class="hal-head"><div><div class="h1">Integrasi</div><div class="sub">Sambungkan Login Google, WhatsApp, AI, dan bot Telegram dari satu tempat. Kunci & token disimpan aman di server (Script Properties) dan hanya tampil tersamar.</div></div></div>';
+        var head = '<div class="hal-head"><div><div class="h1">Integrasi</div><div class="sub">Sambungkan Login Google, WhatsApp, AI, bot Telegram, dan database dari satu tempat. Kunci & token disimpan aman di server (Script Properties) dan hanya tampil tersamar.</div></div></div>';
         var tabs = '<div class="tabs" style="margin-bottom:14px">' + TAB.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (h.tab === t[0] ? 'aktif' : '') + '">' + esc(t[1]) + '</button>'; }).join('') + '</div>';
         var demo = d.demo ? '<div class="banner biru" style="margin-bottom:12px">' + ik('info') + '<span>Mode Demo: kunci hanya disimpan di peramban ini dan tes koneksi disimulasikan. Sambungan sungguhan aktif setelah backend Apps Script dipasang.</span></div>' : '';
-        var isi = { ringkas: tabRingkas, google: tabGoogle, wa: tabWA, ai: tabAI, telegram: tabTelegram }[h.tab] || tabRingkas;
+        var isi = { ringkas: tabRingkas, google: tabGoogle, wa: tabWA, ai: tabAI, telegram: tabTelegram, database: W.Database.tab }[h.tab] || tabRingkas;
         ctx.el.innerHTML = head + tabs + demo + '<div id="igIsi"></div>';
         isi($('#igIsi', ctx.el), d, ctx, h);
+        var ta = $('.tabs .aktif', ctx.el); if (ta) ta.parentNode.scrollLeft = ta.offsetLeft - ta.parentNode.offsetLeft - 60;   // v2.4.0: tab terakhir tetap terlihat di HP
         ctx.on('click', '[data-tab]', function (e, b) { h.tab = b.getAttribute('data-tab'); Router.tampilkan(true); });
         ctx.on('click', '[data-ke]', function (e, b) { h.tab = b.getAttribute('data-ke'); Router.tampilkan(true); });
         ctx.on('click', '[data-salin]', function (e, b) { salin(b.getAttribute('data-salin')); });
@@ -88,6 +89,7 @@
       kartu('wa', 'message-circle', 'WhatsApp', w.mode === 'semi' || w.token_ada, w.mode === 'otomatis' ? 'Otomatis (Fonnte)' + (w.token_ada ? '' : ' · token belum ada') : 'Semi-otomatis (wa.me)') +
       kartu('ai', 'sparkles', 'AI', d.ai.aktif > 0, d.ai.aktif ? d.ai.aktif + ' penyedia siap' : 'Kunci API belum diisi') +
       kartu('telegram', 'bot', 'Bot Telegram', t.token_ada && t.webhook && t.chat.length > 0, t.bot ? '@' + t.bot + ' · ' + t.chat.length + ' chat' : 'Belum disambungkan') +
+      kartu('database', 'database', 'Database', true, d.db === 'supabase' ? 'Supabase, disalin ke Spreadsheet' : 'Google Spreadsheet') +
       '</div><section class="kartu tumpuk s"><b>Urutan yang disarankan</b><ol class="ig-langkah">' +
       '<li><span><b>WhatsApp</b> — mulai dengan mode semi-otomatis (tanpa biaya). Pindah ke otomatis setelah punya token Fonnte.</span></li>' +
       '<li><span><b>AI</b> — isi minimal satu kunci API (Gemini gratis cukup). Tombol <b>✨ Isi dengan AI</b> muncul di formulir Rekam Medis & Pasien.</span></li>' +

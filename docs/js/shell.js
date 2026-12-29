@@ -213,7 +213,7 @@
       var b = Sesi.boot, me = b.me, k = b.klinik, self = this;
       var logo = '<span class="logo-kotak k">' + (k.logo ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : esc(F.inisial(k.nama))) + '</span>';
       var item = function (m) {
-        var jml = m.id === 'jadwal' && b.badge && b.badge.jadwal ? '<span class="jml">' + b.badge.jadwal + '</span>' : m.id === 'kasir' ? jmlKasir(b) : '';
+        var jml = m.id === 'jadwal' && b.badge && b.badge.jadwal ? '<span class="jml">' + b.badge.jadwal + '</span>' : m.id === 'kasir' ? jmlKasir(b) : m.id === 'reservasi' ? jmlResv(b) : '';
         return '<a class="nav-a" href="#/' + m.id + '" data-id="' + m.id + '" data-label="' + esc(m.label) + '">' + ik(m.ikon) + '<span class="sb-teks">' + esc(m.label) + '</span>' + (m.fase ? '<span class="fase">' + LBL_FASE[m.fase] + '</span>' : jml) + '</a>';
       };
       var tampak = function (m) { return self.pokok(m.id) === m.id; };
@@ -235,8 +235,8 @@
       // bottom nav
       var peta = {}; b.menu.forEach(function (m) { peta[m.id] = m; });
       var bawah = (b.bawah || []).filter(function (id) { return peta[id]; }).map(function (id) {
-        var m = peta[id], lbl = { dashboard: 'Beranda' }[id] || m.label;
-        var jml = id === 'jadwal' && b.badge && b.badge.jadwal ? '<span class="jml">' + b.badge.jadwal + '</span>' : id === 'kasir' ? jmlKasir(b) : '';
+        var m = peta[id], lbl = { dashboard: 'Beranda', rekam: 'Rekam' }[id] || m.label;
+        var jml = id === 'jadwal' && b.badge && b.badge.jadwal ? '<span class="jml">' + b.badge.jadwal + '</span>' : id === 'kasir' ? jmlKasir(b) : id === 'reservasi' ? jmlResv(b) : '';
         return '<a href="#/' + id + '" data-id="' + id + '"><span class="pil">' + ik(m.ikon) + '</span>' + esc(lbl) + jml + '</a>';
       }).join('');
       $('#bawahnav').innerHTML = bawah + '<button id="btnLainnya" data-id="__lain"><span class="pil">' + ik('grid-2x2') + '</span>Lainnya</button>';
@@ -359,7 +359,7 @@
         var telat = belum.filter(function (j) { return j.jam < kini; });
         var kasir = r.items.filter(function (j) { return j.status === 'Menunggu Kasir'; });
         var baris = [];
-        if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/dashboard']);   // v2.2.0
+        if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/reservasi']);   // v2.2.0
         if (telat.length) baris.push(['triangle-alert', telat.length + ' pasien terlambat dari jam janji', '#/jadwal']);
         if (belum.length) baris.push(['calendar', belum.length + ' pasien belum hadir hari ini', '#/jadwal']);
         if (kasir.length) baris.push(['receipt', kasir.length + ' pasien menunggu kasir', b.menu.some(function (m) { return m.id === 'kasir'; }) ? '#/kasir' : '#/jadwal?status=Menunggu Kasir']);
@@ -380,6 +380,7 @@
     }
   };
   function jmlKasir(b) { var n = b.badge && b.badge.kasir; return n ? '<span class="jml jml-kasir" title="' + n + ' pasien menunggu kasir">' + n + '</span>' : ''; }
+  function jmlResv(b) { var n = b.badge && b.badge.reservasi; return n ? '<span class="jml jml-resv" title="' + n + ' reservasi menunggu konfirmasi">' + n + '</span>' : ''; }   // v2.4.0
   function muatSkrip(src) { return new Promise(function (ok, gagal) { var s = D.createElement('script'); s.src = src; s.onload = ok; s.onerror = gagal; D.head.appendChild(s); }); }
 
   W.Shell = Shell;

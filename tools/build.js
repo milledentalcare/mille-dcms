@@ -15,7 +15,7 @@ const tulis = (p, s) => fs.writeFileSync(path.join(R, p), s);
 const logika = baca('shared/logika.js');
 const VERSI = (logika.match(/CC\.VERSI = '([^']+)'/) || [])[1];
 // Versi aset frontend. Rilis yang hanya mengubah tampilan menaikkan nomor ini saja; logika & backend tetap memakai VERSI.
-const VERSI_ASET = '2.3.0';
+const VERSI_ASET = '2.4.0';
 const kepala = '/* SALINAN OTOMATIS dari shared/logika.js — JANGAN DIEDIT. Jalankan: node tools/build.js */\n';
 tulis('backend/Logika.gs', kepala + logika);
 tulis('docs/js/logika.js', kepala + logika);
@@ -49,9 +49,31 @@ if (fs.existsSync(dirIkon)) {
 // 3. versi aset
 let sw = baca('docs/sw.js').replace(/const VERSI = '[^']*'/, `const VERSI = '${VERSI_ASET}'`);
 tulis('docs/sw.js', sw);
-['docs/index.html', 'docs/reservasi/index.html'].forEach(f => {          // v2.2.0: halaman reservasi pasien ikut versi yang sama
+['docs/index.html'].forEach(f => {
   if (fs.existsSync(path.join(R, f))) tulis(f, baca(f).replace(/\?v=[\w.\-]+/g, '?v=' + VERSI_ASET));
 });
+
+// 3b. v2.4.0: halaman reservasi pasien dirakit jadi SATU berkas (CSS, ikon yang dipakai, isi awal, dan skrip di dalam HTML)
+//     Sumber: tools/reservasi.html + docs/css/reservasi.css + docs/js/reservasi.js. Jangan mengedit docs/reservasi/index.html langsung.
+(function () {
+  const js = baca('docs/js/reservasi.js'), css = baca('docs/css/reservasi.css');
+  const rapat = s => s.replace(/^\s*\/\*[\s\S]*?\*\/\s*$/gm, '').replace(/^\s*\/\/.*$/gm, '').replace(/^\s+|\s+$/gm, '').replace(/\n{2,}/g, '\n').trim();
+  if (/<\/script|`/i.test(js)) throw new Error('reservasi.js tidak boleh memuat </script> atau template literal (disisipkan ke HTML).');
+  const cssRapat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/ ?([{};]) ?/g, '$1').replace(/;}/g, '}').trim();
+  // isi awal = hasil skrip yang sama, jadi tidak pernah berbeda dari tampilan sesudah skrip jalan
+  const el = { innerHTML: '', addEventListener() { } }, kosong = () => null;
+  const win = { CONFIG: { GAS_API_URL: 'https://contoh' }, addEventListener() { }, scrollTo() { } };
+  const dok = { getElementById: () => el, querySelector: kosong, querySelectorAll: () => [], addEventListener() { }, head: { appendChild() { } }, createElement: () => ({}) };
+  vm.runInNewContext(js, { window: win, document: dok, history: { replaceState() { }, pushState() { }, state: null }, setInterval() { }, setTimeout() { }, clearTimeout() { }, fetch: () => new Promise(() => { }), console });
+  const sprite = JSON.parse(baca('docs/js/ikon.js').match(/d\.innerHTML=("(?:[^"\\]|\\.)*")/)[1]);
+  const pakai = Array.from(new Set((js.match(/(?:ik\('|', ')([a-z0-9-]+)'/g) || []).map(x => x.replace(/^.*'([a-z0-9-]+)'$/, '$1'))));
+  const simbol = sprite.match(/<symbol[\s\S]*?<\/symbol>/g).filter(s => pakai.indexOf(s.match(/id="i-([^"]+)"/)[1]) >= 0);
+  const isi = { VERSI: VERSI_ASET, CSS: cssRapat, IKON: '<svg xmlns="http://www.w3.org/2000/svg" style="display:none">' + simbol.join('') + '</svg>', AWAL: el.innerHTML, JS: rapat(js) };
+  if (!isi.AWAL || simbol.length < 8) throw new Error('Isi awal halaman reservasi gagal dibuat.');
+  new vm.Script(isi.JS);
+  tulis('docs/reservasi/index.html', baca('tools/reservasi.html').replace(/^  <title>/m, '  <!-- Dibuat tools/build.js, jangan diedit langsung -->\n  <title>').replace(/__(VERSI|CSS|IKON|AWAL|JS)__/g, (m, k) => isi[k]));
+  console.log('✓ halaman reservasi:', simbol.length, 'ikon,', (fs.statSync(path.join(R, 'docs/reservasi/index.html')).size / 1024).toFixed(1), 'KB');
+})();
 
 // 4. cek sintaks
 let gagal = 0;

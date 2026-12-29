@@ -95,6 +95,7 @@ function buatSimulator(opsi) {
   const Utilities = {
     getUuid: () => crypto.randomUUID(),
     DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
+    Charset: { UTF_8: 'utf8' },
     computeDigest: (alg, s) => toSigned(crypto.createHash(alg).update(String(s)).digest()),
     computeHmacSha256Signature: (v, k) => toSigned(crypto.createHmac('sha256', toBuf(k)).update(toBuf(v)).digest()),
     base64Encode: b => toBuf(b).toString('base64'),
@@ -116,12 +117,13 @@ function buatSimulator(opsi) {
     HtmlService: { createHtmlOutput: s => ({ s, html: true, getContent() { return this.s; } }) },
     UrlFetchApp: { fetch: (url, o) => { hitung.fetch = (hitung.fetch || 0) + 1; const h = opsi.fetch || (() => ({ code: 599, body: '{}' })); const r = h(url, o || {}) || { code: 599, body: '{}' };
       const body = typeof r.body === 'string' ? r.body : JSON.stringify(r.body); return { getResponseCode: () => r.code || 200, getContentText: () => body, getBlob: () => ({ getBytes: () => Array.from(Buffer.from(r.bytes || 'FOTO')) }) }; } },
+    MailApp: { sendEmail: (ke, judul, isi) => { if (opsi.email) opsi.email({ ke, judul, isi }); }, getRemainingDailyQuota: () => 100 },
     ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() { } }), atHour: () => ({ everyDays: () => ({ inTimezone: () => ({ create() { } }) }) }) }) }) }
   };
   vm.createContext(ctx);
-  ['backend/Logika.gs', 'backend/Kode.gs', 'backend/Setup.gs', 'backend/AI.gs', 'backend/Integrasi.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }));
+  ['backend/Logika.gs', 'backend/Kode.gs', 'backend/Setup.gs', 'backend/AI.gs', 'backend/Integrasi.gs', 'backend/Supabase.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }));
 
-  function eks(fn) { hitung.eksekusi++; vm.runInContext('_DB={};_PEND={};_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;', ctx); return fn(); }
+  function eks(fn) { hitung.eksekusi++; vm.runInContext('_DB={};_PEND={};_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;_AKSI_KINI="";', ctx); return fn(); }
   return {
     ctx, hitung, sheets, props, cache, files,
     post(action, payload, token) { return eks(() => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action, payload, token }) } }).getContent())); },

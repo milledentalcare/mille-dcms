@@ -14,6 +14,7 @@
 function daftarAksiIntegrasi_() {
   CC._integrasi = true;
   aiDaftarAksi_();
+  daftarAksiDb_();                                                       // v2.4.0: Supabase.gs
   var O = ['owner'];
   CC.A['integrasi.ujiWA'] = { roles: O, fn: apiUjiWA_ };
   CC.A['integrasi.tgPasang'] = { roles: O, fn: apiTgPasang_ };
@@ -32,7 +33,7 @@ function daftarAksiIntegrasi_() {
 }
 
 /* ---------------- Rahasia: hanya kunci yang diizinkan ---------------- */
-var RAHASIA_BOLEH = /^(GOOGLE_CLIENT_ID|FONNTE_TOKEN|FONNTE_WEBHOOK_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|TELEGRAM_BOT_NAMA|AI_KEY_AI-\d{3,}|AIU_AI-\d{3,})$/;
+var RAHASIA_BOLEH = /^(GOOGLE_CLIENT_ID|FONNTE_TOKEN|FONNTE_WEBHOOK_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|TELEGRAM_BOT_NAMA|SUPABASE_URL|SUPABASE_KEY|SUPABASE_KUNCI|AI_KEY_AI-\d{3,}|AIU_AI-\d{3,})$/;
 /** Tulis/hapus langsung ke Script Properties (bukan lewat setProp_ yang menolak nama rahasia). Nilai kosong = hapus. */
 function setRahasia_(k, v) {
   if (!RAHASIA_BOLEH.test(k)) throw new Error('Kunci rahasia tidak diizinkan: ' + k);

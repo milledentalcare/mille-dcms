@@ -1,5 +1,5 @@
 /* =====================================================================
- * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.3.0)
+ * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.4.0)
  * ---------------------------------------------------------------------
  * Halaman publik tanpa login, terpisah dari aplikasi agar ringan di HP.
  * Memakai aksi publik resv.* di Logika.gs. Isian disimpan sementara di
@@ -8,7 +8,22 @@
  * ===================================================================== */
 (function () {
   'use strict';
-  var CFG = window.CONFIG || {}, URL_API = String(CFG.GAS_API_URL || ''), DEMO = CFG.DEMO === true || !URL_API || /XXX/.test(URL_API);
+  /* v2.4.0: berkas ini disisipkan ke docs/reservasi/index.html oleh tools/build.js supaya halaman tampil dalam satu
+     permintaan. Alamat server tetap dibaca dari js/config.js, dimuat bersamaan. Bila config.js gagal dimuat, dianggap
+     gangguan jaringan (dicoba lagi), tidak pernah jatuh ke Mode Demo. */
+  var URL_API = '', DEMO = false, siapKonf = null;
+  function konf() {
+    if (siapKonf) return siapKonf;
+    var pakai = function () { var c = window.CONFIG; if (!c) throw new Error('config'); URL_API = String(c.GAS_API_URL || ''); DEMO = c.DEMO === true || !URL_API || /XXX/.test(URL_API); };
+    siapKonf = new Promise(function (ok, no) {
+      if (window.CONFIG) return ok();
+      var s = document.getElementById('cfg'); if (!s || s.gagal) { s = document.createElement('script'); s.id = 'cfg'; s.src = '../js/config.js?u=' + Date.now(); document.head.appendChild(s); }
+      s.addEventListener('load', ok); s.addEventListener('error', function () { s.gagal = true; s.id = ''; no(); });
+      setTimeout(function () { window.CONFIG ? ok() : (s.gagal = true, s.id = '', no()); }, 15000);
+    }).then(pakai);
+    siapKonf.catch(function () { siapKonf = null; });
+    return siapKonf;
+  }
   var akar = document.getElementById('resv');
   var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'], BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -30,7 +45,8 @@
   /* ---------------- Server (text/plain, tanpa preflight) ---------------- */
   var siapDemo = null;
   function muatSkrip(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-  function kirimMentah(req) {
+  function kirimMentah(req) { return konf().then(function () { return kirimSiap(req); }); }
+  function kirimSiap(req) {
     if (DEMO) {
       siapDemo = siapDemo || muatSkrip('../js/logika.js').then(function () { return muatSkrip('../js/demo.js'); }).then(function () { window.Demo.pasang(); });
       return siapDemo.then(function () { return window.Demo.kirim(req); });
@@ -74,6 +90,7 @@
       var beda = JSON.stringify(d) !== JSON.stringify(opsi); opsi = d; simpan(LS, 'mdc_resv_opsi', d);
       if (S.dokter && !dokterKini()) S.dokter = '';
       if (S.perlu.indexOf('t:') === 0) S.perlu = '';
+      siapkanSlot();
       if (beda && ['awal', 'perlu', 'dokter'].indexOf(langkah) >= 0) gambar(true);
       return d;
     });
@@ -83,7 +100,7 @@
   function kunciSlot(d) { return d || S.dokter; }
   /* Ambil jadwal lebih dulu untuk semua dokter praktik, supaya layar jam langsung terisi. */
   function siapkanSlot() {
-    if (!opsi || !S.perlu) return;
+    if (!opsi || !S.tipe) return;                                   // v2.4.0: dimulai begitu pasien memilih Baru/Lama
     var minta = opsi.dokter.filter(function (d) { return d.hari.some(Boolean) && basi(slot[kunciSlot(d.id)]); }).slice(0, 10); if (!minta.length) return;
     minta.forEach(function (d) { ambilSlot(d.id, minta.length > 1); });
     if (minta.length > 1) {
@@ -289,7 +306,7 @@
 
   /* ---------------- Peristiwa ---------------- */
   var AKSI = {
-    baru: function () { S.tipe = 'baru'; catat(); ke('kenalan'); }, lama: function () { S.tipe = 'lama'; catat(); ke('cari'); },
+    baru: function () { S.tipe = 'baru'; catat(); ke('kenalan'); siapkanSlot(); }, lama: function () { S.tipe = 'lama'; catat(); ke('cari'); siapkanSlot(); },
     lanjut: lanjut, mundur: function () { if (!sibuk) { var u = urut(), i = u.indexOf(langkah); if (dariRingkas) { dariRingkas = false; if (S.jam && S.dokter) return ke('ringkas', true); } ke(i > 0 ? u[i - 1] : 'awal', true); } },
     ubah: function (b) { dariRingkas = langkah === 'ringkas'; ke(b.getAttribute('data-ke')); },
     muat: function () { pesanAtas = null; if (langkah === 'hasil') { gambar(true); return cekStatus(); } gambar(true); if (langkah === 'waktu') ambilSlot(S.dokter); else ambilOpsi(); },

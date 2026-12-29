@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.3.0';
+var APP_VERSION = '2.4.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -30,6 +30,7 @@ function pastikanSkema_() {
     _PROP = null; if (prop_('SKEMA_VERSI') === APP_VERSION) return;
     pasangEnv_();
     var r = sinkronSkema_(ss_(), true);
+    if (modeSupabase_()) sbSkema_();                                       // v2.4.0: kolom baru ikut dibuat di Supabase
     PROPS.setProperty('SKEMA_VERSI', APP_VERSION); _PROP = null;
     bersihkanCache();
     console.log('Skema v' + APP_VERSION + ': tab baru ' + (r.tabBaru.join(', ') || '-') + ', kolom baru ' + r.kolomBaru);
@@ -80,9 +81,9 @@ function aksi_(nama) { pasangEnv_(); return CC.A[nama]; }
 /* ---------------- Cache respons per pengguna (L2) ---------------- */
 var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'pasien.list': 1, 'pasien.get': 1, 'jadwal.list': 1, 'rm.list': 1, 'master.list': 1, 'tim.list': 1, 'audit.list': 1, 'klinik.get': 1,
   'kasir.list': 1, 'kasir.notif': 1, 'metode.list': 1, 'wa.data': 1, 'inv.list': 1, 'resep.list': 1, 'lap.data': 1,
-  'bdh.ringkas': 1, 'bdh.fee': 1, 'bdh.gaji': 1, 'bdh.pengeluaran': 1, 'bdh.pemasukan': 1, 'bdh.aturan': 1, 'ai.status': 1, 'resv.opsi': 1, 'resv.slot': 1 };
+  'bdh.ringkas': 1, 'bdh.fee': 1, 'bdh.gaji': 1, 'bdh.pengeluaran': 1, 'bdh.pemasukan': 1, 'bdh.aturan': 1, 'ai.status': 1, 'resv.opsi': 1, 'resv.slot': 1, 'resv.list': 1 };
 function jalankan_(req) {
-  pasangEnv_();
+  pasangEnv_(); _AKSI_KINI = String(req.action || '');
   var a = CC.A[req.action], p = req.payload || {}, kunci = null, sesi = {};
   if (a && !a.tulis && CACHE_AKSI[req.action] && !p._fresh) {
     var uid = 'publik';
@@ -134,7 +135,7 @@ var CacheX = {
     } catch (e) { return false; }
   }
 };
-var _VERS = null;
+var _VERS = null, _AKSI_KINI = '';
 function versi_(lingkup) {
   if (!_VERS) { var raw = CacheService.getScriptCache().get('vers'); _VERS = raw ? JSON.parse(raw) : {}; }
   if (!_VERS[lingkup]) { _VERS[lingkup] = Utilities.getUuid().slice(0, 8); CacheService.getScriptCache().put('vers', JSON.stringify(_VERS), 21600); }
@@ -161,13 +162,18 @@ function muatTabel_(t) {
   if (_DB[t]) return _DB[t];
   var key = 't_' + t + '_' + versi_('tab_' + t), hit = CacheX.get(key);
   if (hit) { _DB[t] = { head: hit.head, rows: hit.rows, n0: hit.rows.length, idx: null }; return _DB[t]; }
+  if (modeSupabase_()) return sbMuat_(t);                                // v2.4.0: Supabase.gs
+  _DB[t] = bacaSheet_(t);
+  CacheX.put(key, { head: _DB[t].head, rows: _DB[t].rows }, 3600);
+  return _DB[t];
+}
+/** Baca satu tab langsung dari Google Sheets (tanpa cache). */
+function bacaSheet_(t) {
   var sh = sheet_(t), last = sh.getLastRow(), lastCol = Math.max(1, sh.getLastColumn());
   var head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
   var vals = last > 1 ? sh.getRange(2, 1, last - 1, head.length).getValues() : [];
   var rows = vals.map(function (r) { var o = {}, kosong = true; head.forEach(function (h, j) { if (h) { o[h] = keString_(r[j]); if (o[h] !== '') kosong = false; } }); if (kosong) o.__kosong = true; return o; });
-  _DB[t] = { head: head, rows: rows, n0: rows.length, idx: null };
-  CacheX.put(key, { head: head, rows: rows }, 3600);
-  return _DB[t];
+  return { head: head, rows: rows, n0: rows.length, idx: null };
 }
 function indeks_(t) { var d = muatTabel_(t); if (!d.idx || d.idxN !== d.rows.length) { d.idx = {}; d.rows.forEach(function (r, i) { if (r.id && !r.__kosong) d.idx[r.id] = i; }); d.idxN = d.rows.length; } return d.idx; }
 function sel_(v) {
@@ -197,7 +203,8 @@ var DB = {
 };
 function flush_() {
   var ubahTab = [];
-  Object.keys(_PEND).forEach(function (t) {
+  if (modeSupabase_()) ubahTab = sbFlush_() || [];                       // v2.4.0: satu transaksi di Supabase; tab Sheets menyusul lewat cermin
+  else Object.keys(_PEND).forEach(function (t) {
     var p = _PEND[t], d = _DB[t], sh = sheet_(t), head = d.head;
     var baris = function (r) { return head.map(function (c) { return c ? sel_(r[c]) : ''; }); };
     var idx = Object.keys(p.ubah).map(Number).sort(function (a, b) { return a - b; }), i = 0;
@@ -319,7 +326,7 @@ function pasangEnv_() {
     signToken: signToken_, verifyToken: verifyToken_,
     prop: function (k) { return prop_(k); },
     setProp: function (k, v) { if (POLA_RAHASIA.test(k) && k.indexOf('REV_') !== 0) throw new Error('Properti rahasia hanya lewat fungsi khusus.'); setProp_(k, v); },
-    setRahasia: setRahasia_, verifikasiGoogle: verifikasiGoogle_,
+    setRahasia: setRahasia_, modeDb: function () { return modeSupabase_() ? 'supabase' : 'sheets'; }, verifikasiGoogle: verifikasiGoogle_,
     cacheGet: function (k) { return CacheService.getScriptCache().get(k); },
     cachePut: function (k, v, ttl) { CacheService.getScriptCache().put(k, String(v), ttl || 600); },
     lock: kunci_,
@@ -345,6 +352,10 @@ function pemicuHangat() {
   try { kirimAntreanWA_(); } catch (e) { console.error('Antrean WA: ' + e); }
   try { cekTungguWA_(); } catch (e) { console.error('Tunggu staf WA: ' + e); }      // v1.8.0
   try { kabarResvTg_(); } catch (e) { console.error('Kabar reservasi: ' + e); }    // v2.2.0
+  if (modeSupabase_()) {                                                             // v2.4.0
+    try { cerminkanSupabase_(); } catch (e) { console.error('Cermin Supabase: ' + e); }
+    try { ingatkanDb_(); } catch (e) { console.error('Pengingat database: ' + e); }
+  }
   if (prop_('KEEP_WARM', 'on') !== 'off') hangatkan_('tick');
 }
 

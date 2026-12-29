@@ -427,12 +427,14 @@ function apiAiTanya_(ctx, d) {
   var c = CacheService.getScriptCache(), kunciBatas = 'aitanya_' + ctx.u.u, n = +(c.get(kunciBatas) || 0);
   if (n >= 30) throw galat_('BATAS', 'Terlalu banyak pertanyaan dalam 10 menit. Tunggu sebentar lalu coba lagi.');
   c.put(kunciBatas, String(n + 1), 600);
-  var h;
-  try { h = aiJalankan_(CC.tanyaPrompt(ctx.u, pesan, riwayat), { json: false, maxToken: 1500 }); }
-  catch (e) { var g = galat_('AI_GAGAL', e.message); g.percobaan = e.percobaan; throw g; }
-  var jawab = String(h.teks || '').trim();
-  if (!jawab) throw galat_('AI_GAGAL', 'AI tidak memberi jawaban. Coba ulangi pertanyaannya.');
-  return { jawab: aiPotong_(jawab, 8000), penyedia: h.penyedia, model: h.model, ms: h.ms };
+  if (CC.POLA_PERIKSA.test(pesan) && ['owner', 'admin'].indexOf(ctx.u.r) >= 0) return CC.aiPeriksaData(ctx);   // v2.4.0: tanpa AI
+  // v2.4.0: AI boleh membaca data & mengusulkan perubahan; menulis hanya lewat ai.setuju setelah pengguna menekan Setujui
+  var h = CC.aiProses(ctx, pesan, riwayat, function (prompt) {
+    try { return aiJalankan_(prompt, { json: false, maxToken: 2500 }); }
+    catch (e) { var g = galat_('AI_GAGAL', e.message); g.percobaan = e.percobaan; throw g; }
+  });
+  if (!h.jawab) throw galat_('AI_GAGAL', 'AI tidak memberi jawaban. Coba ulangi pertanyaannya.');
+  return h;
 }
 
 /* ======================= v1.6.0: ASISTEN AI WHATSAPP (+ v1.7.0 Telegram) ======================= */

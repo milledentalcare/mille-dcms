@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Dibuat tools/build.js, jangan diedit langsung -->
   <title>Reservasi Mille Dental Care</title>
   <meta name="description" content="Reservasi kunjungan ke Mille Dental Care. Pilih dokter, tanggal, dan jam yang tersedia.">
   <meta name="robots" content="noindex">
@@ -11,16 +12,297 @@
   <meta property="og:title" content="Reservasi Mille Dental Care">
   <meta property="og:description" content="Pilih dokter, tanggal, dan jam yang tersedia.">
   <link rel="icon" type="image/png" href="../icons/icon-192.png">
-  <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="../css/reservasi.css?v=2.3.0">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <script id="cfg" async src="../js/config.js?v=2.4.0"></script>
+  <style>:root{--sage: #D8E2DD;--sage-2: #C3D2CC;--krem: #F6F1E7;--krem-2: #EFE3D0;--putih: #FFFDF8;--tinta: #24383A;--teks-2: #50656A;--hijau: #3E5A5C;--garis: #D9D2C2;--tembaga: #A65F28;--tembaga-m: #F6E3D2;--tembaga-t: #7D4419;--ok: #1F5A3E;--ok-m: #D5E8DC;--bahaya: #A5301F;--bahaya-m: #F9E1DC}*{box-sizing: border-box}html{-webkit-text-size-adjust: 100%}body{margin: 0;min-height: 100vh;min-height: 100dvh;background: linear-gradient(170deg, var(--sage), var(--sage-2)) fixed;color: var(--tinta);font: 400 17px/1.5 Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif}button, input, select, textarea{font: inherit;color: inherit}button{cursor: pointer;-webkit-tap-highlight-color: transparent;touch-action: manipulation}:focus-visible{outline: 3px solid var(--tembaga);outline-offset: 2px}.ik{width: 22px;height: 22px;flex: none;fill: none;stroke: currentColor;stroke-width: 1.9;stroke-linecap: round;stroke-linejoin: round}.bingkai{max-width: 520px;margin: 0 auto;min-height: 100vh;min-height: 100dvh;display: flex;flex-direction: column;background: var(--krem)}.memuat-awal{margin: auto;color: var(--teks-2)}.kepala{display: flex;align-items: center;gap: 12px;padding: 14px 20px;padding-top: calc(14px + env(safe-area-inset-top, 0px));background: var(--hijau);color: #FFFDF8}.kepala .logo{width: 42px;height: 42px;border-radius: 13px;background: var(--krem-2);color: var(--hijau);display: grid;place-items: center;font-weight: 800;overflow: hidden;flex: none}.kepala .logo img{width: 100%;height: 100%;object-fit: cover}.kepala b{display: block;font-size: 17px;line-height: 1.25}.kepala span{font-size: 14px;opacity: .88}.maju{padding: 14px 20px 0}.maju small{font-size: 14px;font-weight: 600;color: var(--teks-2)}.maju i{display: block;height: 7px;margin-top: 6px;border-radius: 9px;background: var(--krem-2);overflow: hidden}.maju i::after{content: '';display: block;height: 100%;width: var(--p, 0%);border-radius: 9px;background: var(--tembaga);transition: width .25s}.isi{flex: 1;padding: 20px 20px 28px}.isi:focus{outline: none}h1{font-size: 25px;line-height: 1.25;margin: 0 0 6px;letter-spacing: -.01em;text-wrap: balance}.sub{margin: 0 0 20px;color: var(--teks-2)}h2{font-size: 17px;margin: 24px 0 10px}.kaki{position: sticky;bottom: 0;display: flex;gap: 10px;padding: 12px 20px;padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));background: var(--krem);border-top: 1px solid var(--garis)}.btn{min-height: 54px;padding: 12px 20px;border-radius: 16px;border: 1.5px solid var(--tembaga);background: var(--tembaga);color: #FFFDF8;font-weight: 700;display: inline-flex;align-items: center;justify-content: center;gap: 8px;text-decoration: none;text-align: center}.btn:active{transform: translateY(1px)}.btn.utama{flex: 1}.btn.polos{background: transparent;color: var(--hijau);border-color: #A9BAB3}.btn.lebar{width: 100%}.btn[disabled]{opacity: .55;cursor: default}.btn .putar{width: 20px;height: 20px;border: 3px solid rgba(255,255,255,.4);border-top-color: #fff;border-radius: 50%;animation: putar .8s linear infinite}@keyframes putar{to{transform: rotate(1turn)}}.pilih{width: 100%;display: flex;align-items: center;gap: 14px;text-align: left;padding: 15px 16px;min-height: 64px;margin-bottom: 10px;border: 2px solid var(--garis);border-radius: 18px;background: var(--putih)}.pilih .grow{flex: 1;min-width: 0}.pilih b{display: block;line-height: 1.3}.pilih small{display: block;font-size: 15px;color: var(--teks-2);line-height: 1.4}.pilih .tanda{width: 26px;height: 26px;border-radius: 50%;border: 2px solid #A9BAB3;display: grid;place-items: center;flex: none;color: transparent}.pilih .tanda .ik{width: 16px;height: 16px;stroke-width: 3}.pilih[aria-checked="true"]{border-color: var(--tembaga);background: var(--tembaga-m)}.pilih[aria-checked="true"] .tanda{background: var(--tembaga);border-color: var(--tembaga);color: #fff}.pilih[disabled]{opacity: .6;cursor: default}.pilih.awal{padding: 20px 18px;min-height: 92px}.pilih.awal b{font-size: 20px}.bulat{width: 50px;height: 50px;border-radius: 50%;background: var(--sage);color: var(--hijau);display: grid;place-items: center;font-weight: 800;overflow: hidden;flex: none}.bulat img{width: 100%;height: 100%;object-fit: cover}.dua{display: grid;grid-template-columns: 1fr 1fr;gap: 10px}.dua .pilih{margin: 0}.tulis{margin: 4px 0 6px}.tulis label{display: block;font-weight: 700;margin-bottom: 7px}.tengah{text-align: center;margin-top: 10px}h1 + .field{margin-top: 18px}.field{margin: 0 0 20px;border: 0;padding: 0;min-width: 0}.field > label, .field > legend{display: block;font-weight: 700;margin-bottom: 7px;padding: 0}.field .opsional{font-weight: 500;color: var(--teks-2)}.in{width: 100%;min-height: 56px;padding: 13px 15px;border: 2px solid var(--garis);border-radius: 15px;background: var(--putih);font-size: 18px}textarea.in{min-height: 112px;resize: vertical}select.in{appearance: none;padding-right: 32px;background: var(--putih) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%2350656A' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center}.in:focus{border-color: var(--tembaga);outline: none}.lahir{display: grid;grid-template-columns: .85fr 1.35fr 1fr;gap: 8px}.bantu{font-size: 15px;color: var(--teks-2);margin-top: 6px}.salah{display: none;font-size: 15px;font-weight: 600;color: var(--bahaya);margin-top: 7px}.field.err .in, .field.err .pilih{border-color: var(--bahaya)}.field.err .salah{display: block}.jebakan{position: absolute;left: -9999px;height: 0;overflow: hidden}.info{display: flex;gap: 11px;padding: 14px 15px;border-radius: 16px;background: var(--sage);margin-bottom: 16px;font-size: 16px;line-height: 1.45}.info.oranye{background: var(--tembaga-m);color: var(--tembaga-t)}.info.merah{background: var(--bahaya-m);color: var(--bahaya)}.info .btn{margin-top: 10px}.tgl-baris{display: flex;gap: 8px;overflow-x: auto;margin: 0 -20px 8px;padding: 4px 20px 10px;scroll-snap-type: x proximity;scrollbar-width: thin}.tgl{flex: none;width: 82px;padding: 10px 4px;border: 2px solid var(--garis);border-radius: 17px;background: var(--putih);text-align: center;line-height: 1.25;scroll-snap-align: center}.tgl span{display: block;font-size: 14px;color: var(--teks-2)}.tgl b{display: block;font-size: 23px}.tgl[aria-checked="true"]{background: var(--hijau);border-color: var(--hijau);color: #FFFDF8}.tgl[aria-checked="true"] span{color: #E4ECE8}.tgl.habis b{opacity: .5}.jam-grid{display: grid;grid-template-columns: repeat(3, 1fr);gap: 9px}.jam{min-height: 62px;padding: 8px 4px;border: 2px solid #9DB9AC;border-radius: 15px;background: var(--putih);text-align: center;line-height: 1.25}.jam b{display: block;font-size: 19px}.jam span{font-size: 14px;font-weight: 600;color: var(--ok)}.jam[disabled]{background: #E9E4D8;border-color: #E9E4D8;color: #6B6F6A;cursor: default}.jam[disabled] span{color: #6B6F6A;font-weight: 500}.jam[disabled] b{text-decoration: line-through}.jam[aria-checked="true"]{background: var(--tembaga);border-color: var(--tembaga);color: #FFFDF8}.jam[aria-checked="true"] span{color: #FFFDF8}.tulang{border-radius: 15px;min-height: 62px;background: linear-gradient(90deg, #EAE3D4, #F3EDE0, #EAE3D4);background-size: 200% 100%;animation: kilau 1.2s linear infinite}@keyframes kilau{to{background-position: -200% 0}}.ringkas{background: var(--putih);border: 2px solid var(--garis);border-radius: 18px;margin-bottom: 14px;overflow: hidden}.ringkas > div{padding: 13px 16px;border-top: 1px solid var(--garis);display: flex;gap: 10px;align-items: flex-start}.ringkas > div:first-child{border-top: 0}.ringkas .grow{flex: 1;min-width: 0;overflow-wrap: anywhere}.ringkas small{display: block;font-size: 14px;color: var(--teks-2)}.ringkas b{font-weight: 600}.ringkas .ubah{border: 0;background: none;color: var(--tembaga-t);font-weight: 700;padding: 10px;margin: -4px -8px;min-height: 44px;text-decoration: underline;text-underline-offset: 3px}.hasil{text-align: center;padding-top: 12px}.hasil .lencana{width: 84px;height: 84px;border-radius: 50%;margin: 0 auto 16px;display: grid;place-items: center;background: var(--tembaga-m);color: var(--tembaga-t)}.hasil .lencana .ik{width: 42px;height: 42px}.hasil .lencana.ok{background: var(--ok-m);color: var(--ok)}.hasil .lencana.tolak{background: var(--bahaya-m);color: var(--bahaya)}.hasil .ringkas{text-align: left}.status{display: inline-block;padding: 6px 14px;border-radius: 99px;font-weight: 700;font-size: 15px;background: var(--tembaga-m);color: var(--tembaga-t);margin-bottom: 12px}.status.ok{background: var(--ok-m);color: var(--ok)}.status.tolak{background: var(--bahaya-m);color: var(--bahaya)}.tumpuk{display: grid;gap: 10px}.alamat{font-size: 15px;color: var(--teks-2);margin-top: 24px}@media (min-width: 640px){body{padding: 28px 0}.bingkai{min-height: calc(100vh - 56px);border-radius: 26px;overflow: clip;box-shadow: 0 18px 50px rgba(36,56,58,.18)}.kaki{border-radius: 0 0 26px 26px}}@media (max-width: 350px){.jam-grid{grid-template-columns: 1fr 1fr}.dua{grid-template-columns: 1fr}}@media (prefers-reduced-motion: reduce){*{animation-duration: 1.6s !important;transition: none !important}}</style>
 </head>
 <body>
-  <main id="resv" class="bingkai"><p class="memuat-awal">Memuat halaman reservasi…</p></main>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol><symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></symbol><symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol><symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol><symbol id="i-calendar-check" viewBox="0 0 24 24"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="m9 15 2 2 4-4" /></symbol><symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" x2="19" y1="8" y2="14" /><line x1="22" x2="16" y1="11" y2="11" /></symbol><symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" /></symbol></svg>
+  <main id="resv" class="bingkai"><header class="kepala"><div class="logo">M</div><div><b>Mille Dental Care</b><span>Reservasi kunjungan</span></div></header><section class="isi" id="isi" tabindex="-1"><h1>Halo, mau periksa gigi?</h1><p class="sub">Pilih salah satu untuk mulai. Hanya perlu beberapa menit.</p><button class="pilih awal" data-a="baru"><span class="bulat"><svg class="ik" aria-hidden="true"><use href="#i-user-plus"/></svg></span><span class="grow"><b>Pasien Baru</b><small>Belum pernah berobat di klinik ini</small></span><svg class="ik" aria-hidden="true"><use href="#i-chevron-right"/></svg></button><button class="pilih awal" data-a="lama"><span class="bulat"><svg class="ik" aria-hidden="true"><use href="#i-user-round"/></svg></span><span class="grow"><b>Pasien Lama</b><small>Sudah pernah berobat di sini. Cukup nomor WhatsApp dan tanggal lahir.</small></span><svg class="ik" aria-hidden="true"><use href="#i-chevron-right"/></svg></button><div class="info" style="margin-top:16px"><svg class="ik" aria-hidden="true"><use href="#i-info"/></svg><div>Reservasi menjadi pasti setelah <b>dikonfirmasi Admin</b>. Data Anda hanya dipakai klinik.</div></div></section></main>
   <noscript><p style="padding:24px">Aktifkan JavaScript di peramban untuk melakukan reservasi.</p></noscript>
-  <script src="../js/config.js?v=2.3.0"></script>
-  <script src="../js/ikon.js?v=2.3.0" defer></script>
-  <script src="../js/reservasi.js?v=2.3.0" defer></script>
+  <script>(function () {
+'use strict';var URL_API = '', DEMO = false, siapKonf = null;
+function konf() {
+if (siapKonf) return siapKonf;
+var pakai = function () { var c = window.CONFIG; if (!c) throw new Error('config'); URL_API = String(c.GAS_API_URL || ''); DEMO = c.DEMO === true || !URL_API || /XXX/.test(URL_API); };
+siapKonf = new Promise(function (ok, no) {
+if (window.CONFIG) return ok();
+var s = document.getElementById('cfg'); if (!s || s.gagal) { s = document.createElement('script'); s.id = 'cfg'; s.src = '../js/config.js?u=' + Date.now(); document.head.appendChild(s); }
+s.addEventListener('load', ok); s.addEventListener('error', function () { s.gagal = true; s.id = ''; no(); });
+setTimeout(function () { window.CONFIG ? ok() : (s.gagal = true, s.id = '', no()); }, 15000);
+}).then(pakai);
+siapKonf.catch(function () { siapKonf = null; });
+return siapKonf;
+}
+var akar = document.getElementById('resv');
+var HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'], BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function ik(n) { return '<svg class="ik" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function hariKe(t) { return new Date(t + 'T00:00:00Z').getUTCDay(); }
+function tglPanjang(t) { return HARI[hariKe(t)] + ', ' + (+t.slice(8)) + ' ' + BLN[+t.slice(5, 7) - 1] + ' ' + t.slice(0, 4); }
+function acak() { var a = new Uint8Array(16); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (x, i) { a[i] = Math.random() * 256; }); return 'r-' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+function simpan(g, k, v) { try { v === null ? g.removeItem(k) : g.setItem(k, JSON.stringify(v)); } catch (e) { } }
+function baca(g, k) { try { return JSON.parse(g.getItem(k) || 'null'); } catch (e) { return null; } }
+function gudang(n) { try { return window[n]; } catch (e) { return null; } }
+var LS = gudang('localStorage'), SS = gudang('sessionStorage');
+function wa62(v) { v = String(v || '').replace(/[^\d]/g, ''); if (v.indexOf('08') === 0) v = '62' + v.slice(1); else if (v.charAt(0) === '8') v = '62' + v; return /^62[1-9]\d{7,12}$/.test(v) ? v : ''; }
+function waTampil(v) { v = wa62(v); return v ? '0' + v.slice(2).replace(/(\d{3})(\d{4})(?=\d)/, '$1-$2-') : ''; }var siapDemo = null;
+function muatSkrip(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+function kirimMentah(req) { return konf().then(function () { return kirimSiap(req); }); }
+function kirimSiap(req) {
+if (DEMO) {
+siapDemo = siapDemo || muatSkrip('../js/logika.js').then(function () { return muatSkrip('../js/demo.js'); }).then(function () { window.Demo.pasang(); });
+return siapDemo.then(function () { return window.Demo.kirim(req); });
+}
+var c = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (c) c.abort(); }, 40000);
+return fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow', signal: c ? c.signal : undefined })
+.then(function (r) { clearTimeout(t); return r.json(); }, function (e) { clearTimeout(t); throw e; });
+}function api(aksi, isi, coba) {
+coba = coba || 0;
+var ulang = function () { return new Promise(function (ok) { setTimeout(ok, 900 * (coba + 1)); }).then(function () { return api(aksi, isi, coba + 1); }); };
+return kirimMentah({ action: aksi, payload: isi || {} }).then(function (r) {
+if (r && r.ok) return r.data;
+var er = (r && r.error) || {}; if (er.code === 'SERVER_BUSY' && coba < 2) return ulang();
+var e = new Error(er.message || 'Terjadi kendala. Silakan coba lagi.'); e.code = er.code || 'SERVER'; e.fields = er.fields || {}; throw e;
+}, function () {
+if (coba < 2) return ulang();
+var e = new Error('Belum tersambung ke klinik. Periksa sinyal internet Anda, lalu coba lagi.'); e.code = 'JARINGAN'; e.fields = {}; throw e;
+});
+}var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', perluTeks: '', dokter: '', tanggal: '', jam: '', kunci: '' };
+var S = Object.assign({}, KOSONG, baca(SS, 'mdc_resv') || {}), opsi = baca(LS, 'mdc_resv_opsi'), langkah = 'awal', slot = {}, terakhir = baca(LS, 'mdc_resv_akhir'), hasil = null, pesanAtas = null, dariRingkas = false, sibuk = false;
+var URUT = { baru: ['kenalan', 'lahir', 'alamat', 'sehat', 'perlu', 'dokter', 'waktu', 'ringkas'], lama: ['cari', 'perlu', 'dokter', 'waktu', 'ringkas'] };
+function urut() { return URUT[S.tipe] || []; }
+function catat() { simpan(SS, 'mdc_resv', S); }
+function lahir() { return S.ly && S.lb && S.lt ? S.ly + '-' + S.lb + '-' + S.lt : ''; }
+function lahirSah() { var t = lahir(); if (!t) return false; var d = new Date(t + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === t && d.getTime() <= Date.now() + 7 * 36e5; }
+function dokterKini() { return opsi && opsi.dokter.filter(function (d) { return d.id === S.dokter; })[0]; }function namaPerlu() { return S.perlu === 'lain' ? S.perluTeks.trim().replace(/\s+/g, ' ') : S.perlu.indexOf('j:') === 0 ? S.perlu.slice(2) : ''; }
+function urlMaps() { var u = String(((opsi && opsi.klinik) || {}).maps || ''); return /^https:\/\/([a-z.]+\.)?(google\.(com|co\.id)|goo\.gl)\//i.test(u) ? u : ''; }
+function tombolMaps(kelas) { var u = urlMaps(); return u ? '<a class="btn polos ' + kelas + '" href="' + esc(u) + '" target="_blank" rel="noopener">' + ik('map-pin') + 'Buka di Google Maps</a>' : ''; }var muatOpsi = null;
+function ambilOpsi() {
+muatOpsi = api('resv.opsi').then(function (d) {
+var beda = JSON.stringify(d) !== JSON.stringify(opsi); opsi = d; simpan(LS, 'mdc_resv_opsi', d);
+if (S.dokter && !dokterKini()) S.dokter = '';
+if (S.perlu.indexOf('t:') === 0) S.perlu = '';
+siapkanSlot();
+if (beda && ['awal', 'perlu', 'dokter'].indexOf(langkah) >= 0) gambar(true);
+return d;
+});
+muatOpsi.catch(function () { if (!opsi && ['perlu', 'dokter'].indexOf(langkah) >= 0) { pesanAtas = { j: 'merah', t: 'Daftar pilihan belum bisa dimuat. Periksa sinyal internet Anda.', ulang: true }; gambar(true); } });
+return muatOpsi;
+}
+function kunciSlot(d) { return d || S.dokter; }function siapkanSlot() {
+if (!opsi || !S.tipe) return;                                   // v2.4.0: dimulai begitu pasien memilih Baru/Lama
+var minta = opsi.dokter.filter(function (d) { return d.hari.some(Boolean) && basi(slot[kunciSlot(d.id)]); }).slice(0, 10); if (!minta.length) return;
+minta.forEach(function (d) { ambilSlot(d.id, minta.length > 1); });
+if (minta.length > 1) {
+var ks = minta.map(function (d) { return kunciSlot(d.id); });
+api('batch', { calls: minta.map(function (d) { return { action: 'resv.slot', payload: { dokter_id: d.id } }; }) }).then(function (h) {
+ks.forEach(function (k, i) { slot[k] = h[i] && h[i].ok ? { t: Date.now(), d: h[i].data } : null; }); slotTiba();
+}, function () { ks.forEach(function (k) { slot[k] = null; }); if (langkah === 'waktu') ambilSlot(S.dokter); });
+}
+}
+function basi(x) { return !x || (!x.jalan && Date.now() - x.t > 30000); }
+function ambilSlot(id, hanyaTandai) {
+var k = kunciSlot(id), lama = slot[k]; if (lama && lama.jalan) return;
+slot[k] = { t: lama ? lama.t : 0, d: lama && lama.d, jalan: true }; if (hanyaTandai) return;
+api('resv.slot', { dokter_id: id }).then(function (d) { slot[k] = { t: Date.now(), d: d }; slotTiba(); }, function (e) {
+slot[k] = lama && lama.d ? { t: lama.t, d: lama.d } : null;
+if (langkah === 'waktu' && k === kunciSlot() && !slot[k]) { pesanAtas = { j: 'merah', t: e.message, ulang: true }; gambar(true); }
+});
+}
+function slotTiba() { if (langkah === 'waktu' && !sibuk) gambarWaktu(); }
+setInterval(function () { if (langkah === 'waktu' && !document.hidden && S.dokter && basi(slot[kunciSlot()])) ambilSlot(S.dokter); }, 15000);function kepala() {
+var k = (opsi && opsi.klinik) || { nama: 'Mille Dental Care' }, logo = /^(https:|data:image)/.test(k.logo || '') ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : 'M';
+return '<header class="kepala"><div class="logo">' + logo + '</div><div><b>' + esc(k.nama) + '</b><span>Reservasi kunjungan</span></div></header>';
+}
+function layar(isi, kaki) {
+var u = urut(), i = u.indexOf(langkah), p = pesanAtas;
+akar.innerHTML = kepala() + (i >= 0 ? '<div class="maju" style="--p:' + Math.round((i + 1) / u.length * 100) + '%"><small>Langkah ' + (i + 1) + ' dari ' + u.length + '</small><i></i></div>' : '') +
+'<section class="isi" id="isi" tabindex="-1">' + (p ? '<div class="info ' + p.j + '" role="alert">' + ik('triangle-alert') + '<div>' + esc(p.t) + (p.ulang ? '<br><button class="btn polos" data-a="muat">Coba lagi</button>' : '') + (p.html || '') + '</div></div>' : '') + isi + '</section>' + (kaki || '');
+}
+function kakiLangkah(teks) { return '<div class="kaki"><button class="btn polos" data-a="mundur" aria-label="Kembali ke langkah sebelumnya">' + ik('chevron-left') + 'Kembali</button><button class="btn utama" data-a="lanjut">' + esc(teks || (dariRingkas && langkah !== 'dokter' ? 'Simpan' : 'Lanjut')) + '</button></div>'; }
+function judul(a, b) { return '<h1>' + a + '</h1>' + (b ? '<p class="sub">' + b + '</p>' : ''); }
+function field(k, label, isi, bantu, ops) { return '<div class="field" data-f="' + k + '"><label' + (/id="/.test(isi) ? ' for="f_' + k + '"' : '') + '>' + label + (ops ? ' <span class="opsional">(boleh dikosongkan)</span>' : '') + '</label>' + isi + (bantu ? '<div class="bantu">' + bantu + '</div>' : '') + '<div class="salah" role="alert"></div></div>'; }
+function input(k, atr) { return '<input class="in" id="f_' + k + '" data-k="' + k + '" value="' + esc(S[k]) + '" ' + (atr || '') + '>'; }
+function teksArea(k, ph, atr) { return '<textarea class="in" id="f_' + k + '" data-k="' + k + '" maxlength="300" placeholder="' + esc(ph) + '" ' + (atr || '') + '>' + esc(S[k]) + '</textarea>'; }
+function radio(k, v, isi, kelas, atr) { return '<button type="button" role="radio" aria-checked="' + (S[k] === v) + '" class="' + (kelas || 'pilih') + '" data-r="' + k + '" data-v="' + esc(v) + '" ' + (atr || '') + '>' + isi + '</button>'; }
+function tanda() { return '<span class="tanda">' + ik('check') + '</span>'; }
+function isianLahir() {
+var o = function (a, k, ph) { return '<select class="in" data-k="' + k + '" aria-label="' + ph + '"><option value="">' + ph + '</option>' + a.map(function (x) { return '<option value="' + x[0] + '"' + (S[k] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'; };
+var t = [], y = [], n = new Date().getFullYear(); for (var i = 1; i < 32; i++) t.push([('0' + i).slice(-2), i]); for (var j = n; j >= n - 105; j--) y.push([String(j), j]);
+return '<fieldset class="field" data-f="tgl_lahir"><legend>Tanggal lahir</legend><div class="lahir">' + o(t, 'lt', 'Tgl') + o(BLN.map(function (b, x) { return [('0' + (x + 1)).slice(-2), b]; }), 'lb', 'Bulan') + o(y, 'ly', 'Tahun') + '</div><div class="salah" role="alert"></div></fieldset>';
+}
+function isianWA(b) { return field('wa', 'Nomor WhatsApp', input('wa', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Contoh: 081234567890" maxlength="20"'), b); }var LAYAR = {
+awal: function () {
+var k = (opsi && opsi.klinik) || {}, t = terakhir && terakhir.id ? '<div class="info oranye">' + ik('calendar-check') + '<div>Anda punya reservasi yang sudah dikirim dari HP ini.<br><button class="btn polos" data-a="statusAkhir">Lihat status reservasi</button></div></div>' : '';
+layar(judul('Halo, mau periksa gigi?', 'Pilih salah satu untuk mulai. Hanya perlu beberapa menit.') + t +
+'<button class="pilih awal" data-a="baru"><span class="bulat">' + ik('user-plus') + '</span><span class="grow"><b>Pasien Baru</b><small>Belum pernah berobat di klinik ini</small></span>' + ik('chevron-right') + '</button>' +
+'<button class="pilih awal" data-a="lama"><span class="bulat">' + ik('user-round') + '</span><span class="grow"><b>Pasien Lama</b><small>Sudah pernah berobat di sini. Cukup nomor WhatsApp dan tanggal lahir.</small></span>' + ik('chevron-right') + '</button>' +
+'<div class="info" style="margin-top:16px">' + ik('info') + '<div>Reservasi menjadi pasti setelah <b>dikonfirmasi Admin</b>. Data Anda hanya dipakai klinik.</div></div>' +
+(k.alamat || k.jam ? '<p class="alamat">' + [k.alamat, k.jam].filter(Boolean).map(esc).join('<br>') + '</p>' : '') + (urlMaps() ? '<div class="tengah">' + tombolMaps('') + '</div>' : ''));
+},
+kenalan: function () { layar(judul('Siapa nama Anda?', 'Isi data pasien yang akan diperiksa.') + field('nama', 'Nama lengkap', input('nama', 'autocomplete="name" autocapitalize="words" maxlength="80" placeholder="Sesuai KTP"')) + isianWA('Kabar konfirmasi dikirim ke nomor ini.') + '<div class="jebakan" aria-hidden="true"><label>Situs <input id="situs" tabindex="-1" autocomplete="off"></label></div>', kakiLangkah()); },
+lahir: function () { layar(judul('Tanggal lahir dan jenis kelamin') + isianLahir() + '<fieldset class="field" data-f="jk"><legend>Jenis kelamin</legend><div class="dua" role="radiogroup">' + radio('jk', 'P', '<span class="grow"><b>Perempuan</b></span>' + tanda()) + radio('jk', 'L', '<span class="grow"><b>Laki-laki</b></span>' + tanda()) + '</div><div class="salah" role="alert"></div></fieldset>', kakiLangkah()); },
+alamat: function () { layar(judul('Di mana alamat Anda?') + field('alamat', 'Alamat', teksArea('alamat', 'Jalan, nomor rumah, kelurahan, kota', 'autocomplete="street-address"')) + field('nik', 'NIK', input('nik', 'inputmode="numeric" maxlength="16" placeholder="16 angka di KTP"'), '', true), kakiLangkah()); },
+sehat: function () {
+layar(judul('Kondisi kesehatan', 'Agar dokter bisa merawat Anda dengan aman.') +
+'<fieldset class="field" data-f="alergi"><legend>Apakah ada alergi atau kondisi medis?</legend><div class="dua" role="radiogroup">' + radio('adaAlergi', 'tidak', '<span class="grow"><b>Tidak ada</b></span>' + tanda()) + radio('adaAlergi', 'ada', '<span class="grow"><b>Ada</b></span>' + tanda()) + '</div>' +
+(S.adaAlergi === 'ada' ? '<div style="margin-top:10px">' + teksArea('alergi', 'Contoh: alergi amoksisilin, darah tinggi, sedang hamil', 'aria-label="Tuliskan alergi atau kondisi medis"') + '</div>' : '') + '<div class="salah" role="alert"></div></fieldset>' +
+field('keluhan', 'Apa keluhan Anda?', teksArea('keluhan', 'Contoh: gigi belakang kanan berlubang dan ngilu')), kakiLangkah());
+},
+cari: function () { layar(judul('Selamat datang kembali', 'Isi dua data ini. Demi privasi, data Anda tidak ditampilkan di halaman ini.') + isianWA('Nomor yang pernah Anda berikan ke klinik.') + isianLahir(), kakiLangkah()); },
+perlu: function () {
+if (!opsi) return layar(judul('Untuk keperluan apa?') + tulang(4, 1), kakiLangkah());
+var KET = { konsultasi: 'Periksa gigi, atau belum tahu perlu perawatan apa', kontrol: 'Kunjungan lanjutan setelah perawatan' };
+layar(judul('Untuk keperluan apa?', 'Belum yakin? Pilih Konsultasi, nanti dokter yang menentukan.') + '<div class="field" data-f="keperluan"><div class="salah" role="alert" style="margin:0 0 10px"></div><div role="radiogroup" aria-label="Keperluan">' +
+opsi.jenis.map(function (j) { var n = KET[j.toLowerCase()]; return radio('perlu', 'j:' + j, '<span class="grow"><b>' + esc(j) + '</b>' + (n ? '<small>' + n + '</small>' : '') + '</span>' + tanda()); }).join('') +
+radio('perlu', 'lain', '<span class="grow"><b>Tulis sendiri</b><small>Bila keperluan Anda tidak ada di atas</small></span>' + tanda()) + '</div>' +
+(S.perlu === 'lain' ? '<div class="tulis"><label for="f_perluTeks">Keperluan Anda</label>' + input('perluTeks', 'maxlength="60" autocomplete="off" autocapitalize="sentences" placeholder="Contoh: pasang behel"') + '</div>' : '') + '</div>', kakiLangkah());
+},
+dokter: function () {
+if (!opsi) return layar(judul('Pilih dokter') + tulang(3, 1), kakiLangkah());
+var ada = opsi.dokter.filter(function (d) { return d.hari.some(Boolean); }), tak = opsi.dokter.filter(function (d) { return !d.hari.some(Boolean); });
+layar(judul('Pilih dokter', 'Setelah ini Anda memilih tanggal dan jam.') + '<div class="field" data-f="dokter_id"><div class="salah" role="alert" style="margin:0 0 10px"></div><div role="radiogroup" aria-label="Dokter">' + ada.concat(tak).map(function (d) {
+var buka = d.hari.some(Boolean), n = d.nama.replace(/^drg\.?\s*/i, ''), h = d.hari.map(function (x, i) { return x ? HARI[i] : ''; }); h = h.slice(1).concat(h[0]).filter(Boolean);
+return radio('dokter', d.id, '<span class="bulat">' + (/^(https:|data:image)/.test(d.foto) ? '<img src="' + esc(d.foto) + '" alt="" referrerpolicy="no-referrer">' : esc(n.charAt(0).toUpperCase())) + '</span><span class="grow"><b>' + esc(d.nama) + '</b><small>' + esc(d.spesialisasi || 'Dokter gigi umum') + '</small><small>' + (buka ? (h.length === 7 ? 'Praktik setiap hari' : esc(h.join(', '))) : 'Jadwal belum tersedia') + '</small></span>' + tanda(), 'pilih', buka ? '' : 'disabled');
+}).join('') + '</div></div>', kakiLangkah());
+},
+waktu: function () { layar(judul('Pilih tanggal dan jam', esc(namaPerlu()) + ' dengan ' + esc((dokterKini() || {}).nama || '')) + '<div class="field" data-f="jam"><div id="wkt"></div><div class="salah" role="alert"></div></div>', kakiLangkah()); gambarWaktu(); },
+ringkas: function () {
+var b = function (l, v, k) { return '<div><span class="grow"><small>' + l + '</small><b>' + esc(v) + '</b></span>' + (k ? '<button class="ubah" data-a="ubah" data-ke="' + k + '" aria-label="Ubah ' + l.toLowerCase() + '">Ubah</button>' : '') + '</div>'; };
+var baru = S.tipe === 'baru';
+layar(judul('Sudah benar semua?', 'Periksa dulu sebelum dikirim.') +
+'<div class="ringkas">' + b('Tanggal dan jam', tglPanjang(S.tanggal) + ', pukul ' + S.jam, 'waktu') + b('Dokter', (dokterKini() || {}).nama, 'dokter') + b('Keperluan', namaPerlu(), 'perlu') + '</div>' +
+'<div class="ringkas">' + (baru ? b('Nama', S.nama, 'kenalan') : b('Pasien', 'Pasien Lama')) + b('WhatsApp', waTampil(S.wa), baru ? 'kenalan' : 'cari') + b('Tanggal lahir', (+S.lt) + ' ' + BLN[+S.lb - 1] + ' ' + S.ly, baru ? 'lahir' : 'cari') +
+(baru ? b('Jenis kelamin', S.jk === 'P' ? 'Perempuan' : 'Laki-laki', 'lahir') + b('Alamat', S.alamat, 'alamat') + (S.nik ? b('NIK', S.nik, 'alamat') : '') + b('Alergi atau kondisi medis', S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada', 'sehat') + b('Keluhan', S.keluhan, 'sehat') : '') + '</div>' +
+(baru ? '' : field('keluhan', 'Keluhan atau catatan untuk dokter', teksArea('keluhan', 'Contoh: tambalan lepas'), '', true)) +
+'<div class="info">' + ik('info') + '<div>Setelah dikirim, jam ini ditahan untuk Anda sambil <b>menunggu konfirmasi Admin</b>.</div></div>', kakiLangkah('Kirim reservasi'));
+},
+hasil: function () {
+if (!hasil) return layar('<div class="hasil">' + judul('Memeriksa status…') + tulang(3, 1) + '</div>');
+var H = {
+menunggu: ['', 'clock', 'Reservasi terkirim', 'Menunggu konfirmasi', 'Jam ini sudah ditahan untuk Anda, tetapi <b>belum pasti</b>. Admin akan memeriksa dan mengabari Anda lewat WhatsApp. Anda tidak perlu mengisi lagi.'],
+dikonfirmasi: ['ok', 'circle-check', 'Reservasi dikonfirmasi', 'Sudah pasti', 'Sampai jumpa di klinik. Mohon datang 10 menit lebih awal.'],
+ditolak: ['tolak', 'info', 'Jam ini belum bisa', 'Tidak dikonfirmasi', 'Mohon maaf, klinik belum bisa menerima jam ini. Silakan pilih jam lain.'],
+batal: ['tolak', 'info', 'Jadwal dibatalkan', 'Dibatalkan', 'Jadwal ini sudah dibatalkan. Silakan buat reservasi baru bila masih diperlukan.']
+}[hasil.status];
+var k = (opsi && opsi.klinik) || {}, w = wa62(k.telepon), t = 'Halo ' + (k.nama || '') + ', saya ingin bertanya tentang reservasi ' + tglPanjang(hasil.tanggal) + ' pukul ' + hasil.jam + ' dengan ' + hasil.dokter + '.';
+layar('<div class="hasil"><div class="lencana ' + H[0] + '">' + ik(H[1]) + '</div><span class="status ' + H[0] + '">' + H[3] + '</span>' + judul(H[2], H[4]) +
+'<div class="ringkas"><div><span class="grow"><small>Tanggal dan jam</small><b>' + esc(tglPanjang(hasil.tanggal)) + ', pukul ' + esc(hasil.jam) + '</b></span></div><div><span class="grow"><small>Dokter</small><b>' + esc(hasil.dokter) + '</b></span></div>' + (k.alamat ? '<div><span class="grow"><small>Alamat klinik</small><b>' + esc(k.alamat) + '</b></span></div>' : '') + '</div><div class="tumpuk">' +
+(hasil.status === 'dikonfirmasi' ? tombolMaps('lebar') : '') +
+(hasil.status === 'menunggu' ? '<button class="btn lebar" data-a="cek">Periksa status sekarang</button>' : hasil.status === 'dikonfirmasi' ? '' : '<button class="btn lebar" data-a="lagi">Pilih jam lain</button>') +
+(w ? '<a class="btn polos lebar" href="https://wa.me/' + w + '?text=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'Chat klinik</a>' : '') + (hasil.status === 'menunggu' ? tombolMaps('lebar') : '') +
+(hasil.status === 'menunggu' || hasil.status === 'dikonfirmasi' ? '<button class="btn polos lebar" data-a="lagi">Buat reservasi lain</button>' : '') + '</div></div>');
+}
+};
+function tulang(n, kol) { var s = ''; for (var i = 0; i < n; i++) s += '<div class="tulang"></div>'; return '<div class="jam-grid" aria-label="Memuat"' + (kol ? ' style="grid-template-columns:1fr"' : '') + '>' + s + '</div>'; }function gambarWaktu() {
+var el = $('#wkt'); if (!el) return; var x = slot[kunciSlot()], gulir = $('.tgl-baris', el), kiri = gulir ? gulir.scrollLeft : null;
+if (!x || !x.d) { el.innerHTML = '<p class="bantu">Memuat jam yang tersedia…</p>' + tulang(9); return; }
+var hari = x.d.hari.filter(function (h) { return h.slot.length; }), adaBuka = function (h) { return h.slot.some(function (s) { return s.buka; }); };
+if (!hari.some(adaBuka)) { S.tanggal = S.jam = ''; el.innerHTML = '<div class="info oranye">' + ik('info') + '<div>Belum ada jam yang tersedia dalam ' + x.d.hari.length + ' hari ke depan. Silakan pilih dokter lain.<br><button class="btn polos" data-a="ubah" data-ke="dokter">Pilih dokter lain</button></div></div>'; return; }
+var kini = hari.filter(function (h) { return h.tgl === S.tanggal; })[0]; if (!kini) { kini = hari.filter(adaBuka)[0]; S.tanggal = kini.tgl; S.jam = ''; }
+if (S.jam && !kini.slot.some(function (s) { return s.jam === S.jam && s.buka; })) { S.jam = ''; $('[data-f=jam]').classList.add('err'); $('[data-f=jam] .salah').textContent = 'Jam yang tadi dipilih baru saja terisi. Silakan pilih jam lain.'; }
+catat();
+var grup = [['Pagi', 0, 11], ['Siang', 11, 15], ['Sore', 15, 18], ['Malam', 18, 24]];
+el.innerHTML = '<div class="tgl-baris" role="radiogroup" aria-label="Tanggal">' + hari.map(function (h) {
+var b = adaBuka(h); return radio('tanggal', h.tgl, '<span>' + HARI[hariKe(h.tgl)] + '</span><b>' + (+h.tgl.slice(8)) + '</b><span>' + (b ? BLN[+h.tgl.slice(5, 7) - 1].slice(0, 3) : 'Penuh') + '</span>', 'tgl' + (b ? '' : ' habis'), 'aria-label="' + tglPanjang(h.tgl) + (b ? '' : ', penuh') + '"');
+}).join('') + '</div><h2 style="margin-top:8px">' + tglPanjang(kini.tgl) + '</h2>' + grup.map(function (g) {
+var a = kini.slot.filter(function (s) { var j = +s.jam.slice(0, 2); return j >= g[1] && j < g[2]; }); if (!a.length) return '';
+return '<h2>' + g[0] + '</h2><div class="jam-grid" role="radiogroup" aria-label="Jam ' + g[0].toLowerCase() + '">' + a.map(function (s) { return radio('jam', s.jam, '<b>' + s.jam + '</b><span>' + (s.buka ? 'Tersedia' : 'Penuh') + '</span>', 'jam', s.buka ? '' : 'disabled'); }).join('') + '</div>';
+}).join('');
+var br = $('.tgl-baris', el), pil = $('[aria-checked=true]', br); if (kiri != null) br.scrollLeft = kiri; else if (pil) br.scrollLeft = pil.offsetLeft - br.clientWidth / 2 + 41;
+}function gambar(diam) {
+(LAYAR[langkah] || LAYAR.awal)();
+if (!diam) { window.scrollTo(0, 0); var i = $('#isi'); if (i) i.focus({ preventScroll: true }); }
+}
+function ke(l, ganti) {
+langkah = l; if (l !== 'waktu') pesanAtas = null;
+history[ganti ? 'replaceState' : 'pushState']({ l: l }, ''); gambar();
+if (l === 'dokter' || l === 'waktu') siapkanSlot();
+if (l === 'waktu' && basi(slot[kunciSlot()])) ambilSlot(S.dokter);
+}
+window.addEventListener('popstate', function (e) { var l = (e.state && e.state.l) || 'awal'; if (hasil && l !== 'awal') { l = 'hasil'; } if (l !== 'awal' && l !== 'hasil' && !S.tipe) l = 'awal'; if (l === 'awal') hasil = null; dariRingkas = false; langkah = l; pesanAtas = null; gambar(); if (l === 'waktu' && basi(slot[kunciSlot()])) ambilSlot(S.dokter); });function salah(f) { var p = null; Object.keys(f).forEach(function (k) { var e = $('[data-f="' + k + '"]'); if (!e) return; e.classList.add('err'); $('.salah', e).textContent = f[k]; p = p || e; }); if (p) { p.scrollIntoView({ block: 'center', behavior: 'smooth' }); var i = $('.in', p); if (i) i.focus({ preventScroll: true }); } return !!p; }
+var PERIKSA = {
+kenalan: function (f) { if (S.nama.trim().length < 2) f.nama = 'Nama belum diisi'; if (!wa62(S.wa)) f.wa = 'Nomor belum benar. Contoh: 081234567890'; },
+lahir: function (f) { if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; if (!S.jk) f.jk = 'Pilih salah satu'; },
+alamat: function (f) { if (S.alamat.trim().length < 5) f.alamat = 'Alamat belum diisi'; var n = S.nik.replace(/\D/g, ''); if (S.nik && n.length !== 16) f.nik = 'NIK harus 16 angka, atau kosongkan saja'; },
+sehat: function (f) { if (!S.adaAlergi) f.alergi = 'Pilih salah satu'; else if (S.adaAlergi === 'ada' && S.alergi.trim().length < 3) f.alergi = 'Tuliskan alergi atau kondisinya'; if (S.keluhan.trim().length < 3) f.keluhan = 'Tuliskan keluhan singkat'; },
+cari: function (f) { if (!wa62(S.wa)) f.wa = 'Nomor belum benar. Contoh: 081234567890'; if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; },
+perlu: function (f) { if (!S.perlu) f.keperluan = 'Pilih salah satu keperluan'; else if (S.perlu === 'lain' && namaPerlu().length < 3) f.keperluan = 'Tuliskan keperluan Anda'; },
+dokter: function (f) { if (!S.dokter) f.dokter_id = 'Pilih salah satu dokter'; },
+waktu: function (f) { if (!S.jam) f.jam = 'Pilih salah satu jam yang bertanda Tersedia'; },
+ringkas: function () { }
+};
+function tunggu(ya, teks) { sibuk = ya; $$('.kaki .btn').forEach(function (b) { b.disabled = ya; }); var b = $('[data-a=lanjut]'); if (b && ya) b.innerHTML = '<span class="putar"></span>' + teks; }
+function maju() {
+var u = urut(), i = u.indexOf(langkah);if (dariRingkas && S.jam && langkah !== 'dokter') { dariRingkas = false; return ke('ringkas'); }
+ke(u[i + 1]);
+}
+function lanjut() {
+if (sibuk) return; var f = {}; $$('.err').forEach(function (e) { e.classList.remove('err'); });
+PERIKSA[langkah](f); if (salah(f)) return;
+if (langkah === 'kenalan' && $('#situs') && $('#situs').value) S.situs = $('#situs').value;
+if (langkah === 'cari') {
+tunggu(true, 'Memeriksa…');
+return api('resv.cekPasien', { wa: S.wa, tgl_lahir: lahir() }).then(function (d) {
+tunggu(false); if (d.cocok) { pesanAtas = null; return maju(); }
+alihBaru();
+}, galat);
+}
+if (langkah === 'ringkas') return kirim();
+maju();
+}function alihBaru() {
+S.tipe = 'baru'; dariRingkas = false; catat(); ke('kenalan');
+pesanAtas = { j: 'biru', t: 'Data Anda belum ada di sistem kami, jadi kami lanjutkan sebagai Pasien Baru. Nomor WhatsApp dan tanggal lahir sudah terisi, tinggal lengkapi sedikit lagi.', html: '<br><button class="btn polos" data-a="lama">Salah ketik? Periksa lagi</button>' };
+gambar();
+}
+function galat(e) { tunggu(false); pesanAtas = { j: 'merah', t: e.message }; gambar(); }
+function kirim() {
+if (!S.kunci) S.kunci = acak(); catat(); tunggu(true, 'Mengirim…');
+var d = { tipe: S.tipe, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, jenis: namaPerlu(), tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
+if (S.tipe === 'baru') { d.nama = S.nama; d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
+api('resv.kirim', { data: d }).then(function (r) {
+tunggu(false); hasil = r; terakhir = { id: r.id, kunci: S.kunci }; simpan(LS, 'mdc_resv_akhir', terakhir);
+S = Object.assign({}, KOSONG); simpan(SS, 'mdc_resv', null); slot = {}; ke('hasil');
+api('resv.kabari').catch(function () { });                       // Telegram staf, tanpa ditunggu pasien
+}, function (e) {
+if (e.code === 'SLOT_PENUH') { tunggu(false); slot = {}; S.jam = ''; catat(); pesanAtas = { j: 'oranye', t: e.message }; return ke('waktu'); }
+if (e.code === 'TIDAK_COCOK') { tunggu(false); return alihBaru(); }
+galat(e);
+});
+}
+function cekStatus(diam) {
+if (!terakhir) return; var b = $('[data-a=cek]'); if (b && !diam) { b.disabled = true; b.textContent = 'Memeriksa…'; }
+api('resv.status', terakhir).then(function (r) { var sama = hasil && hasil.status === r.status; hasil = r; if (langkah === 'hasil' && !(diam && sama)) { gambar(true); var c = $('[data-a=cek]'); if (c) c.textContent = 'Masih menunggu. Periksa lagi'; } },
+function (e) { if (e.code === 'NOT_FOUND') { terakhir = null; simpan(LS, 'mdc_resv_akhir', null); } if (!diam || !hasil) { if (e.code === 'NOT_FOUND') return ke('awal', true); pesanAtas = { j: 'merah', t: e.message, ulang: true }; gambar(true); } });
+}
+setInterval(function () { if (langkah === 'hasil' && !document.hidden && hasil && hasil.status === 'menunggu') cekStatus(true); }, 60000);
+document.addEventListener('visibilitychange', function () { if (document.hidden) return; if (langkah === 'hasil' && hasil && hasil.status === 'menunggu') cekStatus(true); if (langkah === 'waktu' && basi(slot[kunciSlot()])) ambilSlot(S.dokter); });var AKSI = {
+baru: function () { S.tipe = 'baru'; catat(); ke('kenalan'); siapkanSlot(); }, lama: function () { S.tipe = 'lama'; catat(); ke('cari'); siapkanSlot(); },
+lanjut: lanjut, mundur: function () { if (!sibuk) { var u = urut(), i = u.indexOf(langkah); if (dariRingkas) { dariRingkas = false; if (S.jam && S.dokter) return ke('ringkas', true); } ke(i > 0 ? u[i - 1] : 'awal', true); } },
+ubah: function (b) { dariRingkas = langkah === 'ringkas'; ke(b.getAttribute('data-ke')); },
+muat: function () { pesanAtas = null; if (langkah === 'hasil') { gambar(true); return cekStatus(); } gambar(true); if (langkah === 'waktu') ambilSlot(S.dokter); else ambilOpsi(); },
+cek: function () { cekStatus(); }, statusAkhir: function () { hasil = null; ke('hasil'); cekStatus(); },
+lagi: function () { hasil = null; ke('awal'); }
+};
+akar.addEventListener('click', function (e) {
+var b = e.target.closest('[data-a]'); if (b) { if (!b.disabled) AKSI[b.getAttribute('data-a')](b); return; }
+b = e.target.closest('[data-r]'); if (!b || b.disabled) return;
+var k = b.getAttribute('data-r'), v = b.getAttribute('data-v'); if (S[k] !== v && k === 'dokter') { S.jam = ''; }
+if (k === 'tanggal' && S.tanggal !== v) S.jam = '';
+S[k] = v; catat(); var f = b.closest('[data-f]'); if (f) f.classList.remove('err');
+if (k === 'tanggal') { gambarWaktu(); return; }
+if (k === 'adaAlergi') { gambar(true); if (v === 'ada') $('#f_alergi').focus(); return; }
+if (k === 'perlu') { gambar(true); if (v === 'lain') { var ip = $('#f_perluTeks'); ip.focus(); ip.scrollIntoView({ block: 'center' }); } siapkanSlot(); return; }   // jadwal diambil lebih dulu, sebelum pasien sampai di layar jam
+$$('[data-r="' + k + '"]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); });
+});
+function ubahIsian(e) { var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return; S[k] = e.target.value; catat(); var f = e.target.closest('[data-f]'); if (f) f.classList.remove('err'); }
+akar.addEventListener('input', ubahIsian); akar.addEventListener('change', ubahIsian);
+akar.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); lanjut(); } });var h = history.state && history.state.l; if (h && h !== 'hasil' && S.tipe && urut().indexOf(h) >= 0 && (h !== 'waktu' || S.dokter) && (h !== 'ringkas' || (S.jam && opsi))) langkah = h;
+ke(langkah, true); ambilOpsi();
+})();</script>
+  <script>addEventListener('load',function(){setTimeout(function(){var l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';document.head.appendChild(l)},200)});</script>
 </body>
 </html>

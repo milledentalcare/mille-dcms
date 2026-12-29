@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.3.0
+# Mille Dental Care Management System (MDCMS) v2.4.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.4.0: Tanya AI bisa membaca data dan mengusulkan perubahan yang disetujui pengguna, menu **Reservasi**, halaman pasien lebih cepat, database **Supabase** yang bisa dikembalikan ke Spreadsheet, dan pengingat email/WhatsApp. **Backend (sekarang 7 berkas) dan `docs/` berubah.**
 v2.3.0: konfirmasi reservasi sekali klik dari Overview, kabar otomatis ke pasien, batas jam per shift, dan titik Google Maps. **Backend dan `docs/` berubah.**
 v2.2.0: halaman reservasi pasien (`docs/reservasi/`), durasi slot per dokter dan per tindakan, dan keuangan disembunyikan dari Admin. **Backend dan `docs/` berubah.**
 v2.1.0: tampilan baru sage, krem, dan tembaga (PRD 7A). **Hanya folder `docs/` yang berubah**; backend tetap v2.0.0.
@@ -20,25 +21,25 @@ chat pasien di Telegram masuk **Inbox WA** dengan tombol Ambil alih.
 v1.6.0: WhatsApp masuk lewat webhook Fonnte, asisten AI di luar jam shift, menu **Inbox WA**, dan perbaikan Tanya AI di HP.
 
 ```
-Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps Script (REST JSON)  ──▶  Google Sheets + Drive
+Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps Script (REST JSON)  ──▶  Google Sheets atau Supabase, + Drive
 ```
 
 ## Struktur
 
 | Folder | Isi |
 |---|---|
-| `backend/` | Ditempel ke Apps Script (6 berkas): `appsscript.json`, `Kode.gs` (API, cache, DB), `Logika.gs` (aturan bisnis), `Setup.gs` (setup, backup, migrasi), `AI.gs` (penyedia AI + Isi dengan AI), `Integrasi.gs` (Login Google, Fonnte, bot Telegram) |
-| `docs/reservasi/` | Halaman reservasi untuk pasien, tanpa login (skrip `docs/js/reservasi.js`, gaya `docs/css/reservasi.css`) |
+| `backend/` | Ditempel ke Apps Script (7 berkas): `appsscript.json`, `Kode.gs` (API, cache, DB), `Logika.gs` (aturan bisnis), `Setup.gs` (setup, backup, migrasi), `AI.gs` (penyedia AI + Isi dengan AI), `Integrasi.gs` (Login Google, Fonnte, bot Telegram), `Supabase.gs` (database Supabase, salinan ke Spreadsheet, pengingat) |
+| `docs/reservasi/` | Halaman reservasi untuk pasien, tanpa login . `index.html` dirakit `tools/build.js` dari `tools/reservasi.html`, `docs/js/reservasi.js`, dan `docs/css/reservasi.css`; jangan diedit langsung |
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (68), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal) |
 
 ## Pemasangan
 
 Ikuti artifact **Panduan Pasang Mille DCMS** (salin nama & isi tiap berkas backend). Ringkasnya:
 
-1. Buat proyek Apps Script, tempel 6 berkas `backend/`, jalankan `setupAppEnvironment` sekali.
+1. Buat proyek Apps Script, tempel 7 berkas `backend/`, jalankan `setupAppEnvironment` sekali.
    Log menampilkan sandi akun `owner` dan `darurat` **sekali saja**.
 2. Deploy → Web app (Execute as: Me, Who has access: Anyone). Salin URL `/exec`.
 3. Isi `docs/js/config.js` → `GAS_API_URL: '<URL /exec>'`. Kosong = Mode Demo (data contoh di peramban).
@@ -53,7 +54,7 @@ Akun demo: `owner/Owner123`, `drg.andi/Dokter123`, `rina/Perawat123`, `dewi/Admi
 
 ## Keamanan
 
-- Rahasia hanya di **Script Properties**: `SESSION_SECRET`, `EMERGENCY_*`, `FONNTE_TOKEN`, `GOOGLE_CLIENT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `AI_KEY_<id>`. Tidak ada di kode, Sheets, atau frontend.
+- Rahasia hanya di **Script Properties**: `SESSION_SECRET`, `EMERGENCY_*`, `FONNTE_TOKEN`, `GOOGLE_CLIENT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `AI_KEY_<id>`, `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_KUNCI`. Tidak ada di kode, Sheets, atau frontend.
   Owner mengisinya dari menu **Integrasi** (allowlist di server, balasan hanya tersamar, audit tanpa nilai).
 - Sandi: hash HMAC 300 iterasi + salt, perbandingan waktu-konstan, kunci 15 menit setelah 5 gagal.
 - Token sesi HMAC 12 jam (diperpanjang otomatis), dicabut saat ganti sandi / akun dinonaktifkan.
@@ -78,13 +79,26 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 ## Fungsi editor (Setup.gs)
 
 `setupAppEnvironment`, `sinkronSkema`, `pasangPemicu`, `backupHarian`, `resetSandiOwner`, `resetAksesDarurat`,
-`rotasiSecretSesi`, `simpanTokenFonnte`, `isiDataContoh`, `hapusDataContoh`, `pindaiMigrasiPasien` (dry-run), `jalankanMigrasiPasien`.
+`izinkanEmail`, `kembaliKeSpreadsheet` (keduanya di `Supabase.gs`), `rotasiSecretSesi`, `simpanTokenFonnte`, `isiDataContoh`, `hapusDataContoh`, `pindaiMigrasiPasien` (dry-run), `jalankanMigrasiPasien`.
 
 ## Data contoh
 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.4.0 (AI + data, menu Reservasi, Supabase)
+
+1. **Tanya AI + data.** AI membaca data sesuai peran (`CC.AI_BACA`) dan mengusulkan tambah/ubah/hapus (`CC.AI_TULIS`). Kartu usulan menampilkan isi lama dan baru; data ditulis setelah *Setujui* (`ai.setuju`: sekali pakai, terikat akun, 30 menit, batal bila datanya sudah berubah).
+   Tidak bisa lewat AI: pembayaran, gaji, akun dan sandi, kunci, isi rekam medis, hapus pasien, pindah database. NIK, foto, dan akun tidak dikirim ke penyedia AI. *Periksa dan rapikan data* berjalan tanpa AI.
+2. **Menu Reservasi** (`#/reservasi`, aksi `resv.list`) untuk Owner, Admin, Dokter, dan Perawat, juga di menu bawah HP. Dokter dan Perawat hanya melihat. Tab Reservasi di Pesan Masuk dialihkan ke sini.
+3. **Halaman pasien** menjadi satu berkas HTML (CSS, ikon, skrip, dan isi awal di dalamnya). Di jaringan tiruan 3G lambat, tombol siap dipakai dari 1,8 detik menjadi 0,6 detik; data awal dari 72 KB menjadi 15 KB. Font dimuat belakangan.
+4. **Database Supabase** (*Integrasi → Database*). Apps Script tetap satu-satunya API; peramban tidak menyentuh Supabase. Akses lewat fungsi `mdcms_*` dengan Publishable key + kunci aplikasi (di database hanya hash-nya); semua tabel ber-RLS tanpa izin.
+   Pindah dua arah per tabel, isi dicocokkan sebelum database diganti. Selama Supabase aktif, data disalin ke Spreadsheet tiap 5 menit. Bila Supabase putus, aplikasi tetap bisa dibaca dari salinan itu.
+5. **Pengingat** bila tidak ada data yang diubah selama N hari (bawaan 3): satu pesan ke email dan/atau WhatsApp.
+
+**Upgrade:** tempel ulang 7 berkas `backend/` (berkas baru `Supabase.gs`) → jalankan **`izinkanEmail`** di editor dan tekan *Izinkan* → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`).
+Izin harus diberikan sebelum deploy, karena `appsscript.json` menambah izin kirim email. Setelah upgrade aplikasi tetap memakai Spreadsheet sampai Owner menekan *Pindahkan ke Supabase*.
 
 ## Pembaruan v2.3.0 (reservasi lebih mudah)
 
