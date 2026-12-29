@@ -59,22 +59,25 @@ const j2 = S.post('jadwal.simpan', { data: { pasien_id: p2.id, dokter_id: dok.id
 const j3 = S.post('jadwal.simpan', { data: { pasien_id: p3.id, dokter_id: dok.id, tanggal: hariIni, jam: '11:00', jenis: 'Konsultasi' } }, TA).data;
 cek('notif kasir awal kosong', S.post('kasir.notif', {}, TA).data.jumlah === 0);
 cek('dokter tidak bisa membaca notif kasir', S.post('kasir.notif', {}, TD).error.code === 'FORBIDDEN');
+const mulai = id => ['Hadir', 'Sedang Tindakan'].forEach(s => S.post('jadwal.status', { id, status: s }, TA));   // v2.5.0: alur wajib
+[j1, j2, j3].forEach(j => mulai(j.id));
 // RM tanpa jadwal_id (dari profil pasien) → tetap mengaitkan jadwal hari ini & pindah ke Menunggu Kasir
 S.post('master.simpan', { tabel: 'tindakan', data: { id: 'TDK-TAMBAL', nama: 'Tambal komposit', kategori_id: 'KAT-KONS', tarif: 400000, perlu_dp: true, dp: 100000 } }, T);   // v2.0.0: DP hanya untuk perawatan bertanda
 const rm1 = S.post('rm.simpan', { data: { pasien_id: p1.id, jenis: 'Baru', diagnosa: 'Karies', tindakan_kode: ['TDK-TAMBAL'], gigi: '36' } }, TD).data;
-cek('RM diisi dokter → jadwal Terjadwal pindah ke Menunggu Kasir', baris('Jadwal', j1.id)[kol('Jadwal', 'status')] === 'Menunggu Kasir');
+cek('RM diisi dokter → jadwal Sedang Tindakan pindah ke Menunggu Kasir', baris('Jadwal', j1.id)[kol('Jadwal', 'status')] === 'Menunggu Kasir');
 cek('tagihan RM terhubung ke jadwal', baris('Tagihan', rm1.tagihan_id)[kol('Tagihan', 'jadwal_id')] === j1.id);
 let nk = S.post('kasir.notif', {}, TA).data;
 cek('notif kasir: 1 pasien menunggu', nk.jumlah === 1 && nk.menunggu[0].pasien === 'Budi Santoso', nk);
 cek('badge kasir di boot admin', S.post('auth.boot', {}, TA).data.badge.kasir === 1);
 cek('badge kasir tidak untuk dokter', !S.post('auth.boot', {}, TD).data.badge.kasir);
-// RM tanpa biaya → langsung Selesai
+// v2.5.0: RM tanpa biaya → tetap Menunggu Kasir, ditutup Admin
 const rmGratis = S.post('rm.simpan', { data: { pasien_id: p2.id, jenis: 'Baru', diagnosa: 'Kontrol', tindakan_kode: ['TDK-KONSUL'], rincian_tindakan: [{ id: 'TDK-KONSUL', harga: 0 }] } }, TD).data;
-cek('RM tanpa biaya → jadwal langsung Selesai (tidak ada yang dibayar)', !rmGratis.tagihan_id && baris('Jadwal', j2.id)[kol('Jadwal', 'status')] === 'Selesai');
+cek('RM tanpa biaya → Menunggu Kasir', !rmGratis.tagihan_id && baris('Jadwal', j2.id)[kol('Jadwal', 'status')] === 'Menunggu Kasir');
+ok(S.post('jadwal.status', { id: j2.id, status: 'Selesai' }, TA), 'admin menandai kunjungan tanpa biaya Selesai');
 // RM dokter lain tidak memindahkan jadwal dokter ini
 const TD2 = S.post('auth.login', { username: 'drg.sari', password: 'Dokter123' }).data.token;
 S.post('rm.simpan', { data: { pasien_id: p3.id, jenis: 'Baru', diagnosa: 'Cek', tindakan_kode: ['TDK-TAMBAL'] } }, TD2);
-cek('RM dokter lain tidak memindahkan jadwal dokter lain', baris('Jadwal', j3.id)[kol('Jadwal', 'status')] === 'Terjadwal');
+cek('RM dokter lain tidak memindahkan jadwal dokter lain', baris('Jadwal', j3.id)[kol('Jadwal', 'status')] === 'Sedang Tindakan');
 // Kasir: daftar menunggu tidak lagi butuh tombol buat tagihan — tagihan otomatis tersedia
 const kl = S.post('kasir.list', { status: 'aktif' }, TA).data;
 cek('daftar Menunggu Kasir membawa tagihan dari RM', kl.menunggu.length === 1 && kl.menunggu[0].tagihan_id === rm1.tagihan_id);
@@ -104,7 +107,7 @@ const by3 = ok(S.post('kasir.bayar', { tagihan_id: rm3.tagihan_id, metode: 'Tuna
 cek('pasien tanpa WA → nomor kosong, kwitansi tetap ada', by3.wa && !by3.wa.nomor && by3.kwitansi.no === by3.no_kwitansi);
 // tagihan manual tanpa jadwal → melunasi kartu Menunggu Kasir pasien
 const j4 = S.post('jadwal.simpan', { data: { pasien_id: p2.id, dokter_id: dok.id, tanggal: hariIni, jam: '13:00', jenis: 'Konsultasi' } }, TA).data;
-S.post('jadwal.status', { id: j4.id, status: 'Menunggu Kasir' }, TA);
+mulai(j4.id); S.post('rm.simpan', { data: { pasien_id: p2.id, jenis: 'Baru', diagnosa: 'Kontrol', jadwal_id: j4.id, tindakan_kode: ['TDK-KONSUL'], rincian_tindakan: [{ id: 'TDK-KONSUL', harga: 0 }] } }, TD);
 const tm = S.post('kasir.simpan', { data: { pasien_id: p2.id, rincian: [{ id: 'TDK-KONSUL', harga: 50000 }] } }, TA).data;
 S.post('kasir.bayar', { tagihan_id: tm.id, metode: 'Tunai' }, TA);
 cek('tagihan manual lunas → kartu Menunggu Kasir pasien selesai', baris('Jadwal', j4.id)[kol('Jadwal', 'status')] === 'Selesai');

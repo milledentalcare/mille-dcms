@@ -35,6 +35,7 @@ const bhn = S.post('inv.simpan', { data: { nama: 'Kapas', kategori: 'Bahan habis
 const stok = id => Number(sel('Inventaris', id, 'stok'));
 cek('kategori Obat tersedia di pilihan', S.post('auth.boot', {}, TP).data.master.lain.kategori_inventaris.includes('Obat'));
 const rmD = (x, tk) => S.post('rm.simpan', { data: Object.assign({ pasien_id: p1, jenis: 'Baru', diagnosa: 'Gangren radiks', tindakan_kode: ['TDK-CABUT'] }, x) }, tk || TD);
+const mulai = id => ['Hadir', 'Sedang Tindakan'].forEach(s => S.post('jadwal.status', { id, status: s }, TA)); mulai(j1.id);   // v2.5.0: alur wajib
 let r = rmD({ resep: { item: [{ barang_id: amox, jumlah: 15, aturan: '3 x 1 habiskan' }, { barang_id: pct, jumlah: 6, aturan: '3 x 1 bila nyeri' }, { nama: 'Obat kumur X', jumlah: 1, satuan: 'botol', aturan: '2 x sehari' }], catatan: 'Kontrol 3 hari' } });
 const rm1 = ok(r, 'rekam medis + resep tersimpan sekaligus');
 cek('stok obat terpotong, obat luar tidak', stok(amox) === 15 && stok(pct) === 4);
@@ -72,7 +73,7 @@ cek('daftar siap kosong', S.post('resep.list', {}, TP).data.siap === 0);
 console.log('\n# DP & pelunasan');
 cek('DP ≥ tarif ditolak', !S.post('master.simpan', { tabel: 'tindakan', data: { id: 'TDK-BEHEL', nama: 'Pemasangan behel', kategori_id: 'KAT-ORTHO', tarif: 6000000, perlu_dp: true, dp: 6000000 } }, T).ok);
 ok(S.post('master.simpan', { tabel: 'tindakan', data: { id: 'TDK-BEHEL', nama: 'Pemasangan behel', kategori_id: 'KAT-ORTHO', tarif: 6000000, perlu_dp: true, dp: 1500000 } }, T), 'owner menandai behel perlu DP 1,5 jt');
-const j2 = jd(p2, '11:00', 'Ortho').data;
+const j2 = jd(p2, '11:00', 'Ortho').data; mulai(j2.id);
 const rm2 = rmD({ pasien_id: p2, tindakan_kode: ['TDK-BEHEL', 'TDK-KONSUL'] }).data;
 let t2 = lihat(rm2.tagihan_id);
 cek('DP disarankan = DP behel + konsultasi penuh', t2.perlu_dp && t2.dp_saran === 1600000, t2.dp_saran);
@@ -82,7 +83,7 @@ cek('kunjungan Selesai walau belum lunas', sel('Jadwal', j2.id, 'status') === 'S
 cek('klik ulang setelah koneksi putus tidak mencatat DP dua kali', !S.post('kasir.bayar', { tagihan_id: t2.id, nominal: 1600000, metode: 'Transfer', dibayar_sebelum: 0 }, TA).ok);
 let kl = S.post('kasir.list', {}, TA).data;
 cek('masuk daftar menunggu pelunasan', kl.ringkas.pelunasan === 1 && kl.ada_dp === true);
-const j3 = jd(p2, '13:00', 'Kontrol behel').data; rmD({ pasien_id: p2, tindakan_kode: ['TDK-KONTROL'] });
+const j3 = jd(p2, '13:00', 'Kontrol behel').data; mulai(j3.id); rmD({ pasien_id: p2, tindakan_kode: ['TDK-KONTROL'] });
 kl = S.post('kasir.list', {}, TA).data;
 cek('kunjungan berikutnya: kasir diingatkan sisa pelunasan lama', kl.menunggu[0].jadwal_id === j3.id && kl.menunggu[0].sisa_lama === 4500000, kl.menunggu);
 const d2 = ok(S.post('kasir.bayar', { tagihan_id: t2.id, metode: 'QRIS', dibayar_sebelum: 1600000 }, TA), 'pelunasan');

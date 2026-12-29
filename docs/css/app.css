@@ -687,3 +687,5 @@ body:has(.login-wrap)::before { height: 38vh; } body:has(.login-wrap)::after { h
 .db-kini { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; } .db-kini .grow { min-width: 200px; }
 .db-bar { height: 8px; border-radius: 999px; background: var(--subtle); overflow: hidden; } .db-bar i { display: block; height: 100%; width: 0; background: var(--primary); transition: width .25s; }
 .db-sql { width: 100%; min-height: 120px; font-family: "Source Code Pro", monospace; font-size: 12px; white-space: pre; }
+/* v2.5.0: keterangan di kartu antrean saat langkah berikutnya milik peran lain */
+.ant-tunggu { min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 10px; border-radius: 12px; background: var(--subtle); color: var(--text); font-size: 13px; font-weight: 600; }

@@ -14,7 +14,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 (function (CC) {
   'use strict';
 
-  CC.VERSI = '2.4.0';
+  CC.VERSI = '2.5.0';
   CC.A = {};             // registry aksi: { roles, tulis, publik, tanpaKunci, fn(ctx, p) }
 
   /* ---------------- KONSTANTA ---------------- */
@@ -24,6 +24,27 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   /* Admin, Kasir, dan Resepsionis digabung menjadi satu jabatan/peran: Admin */
   function jabatanNorm(j) { j = str(j); return /^(resepsionis|kasir|admin\/resepsionis)$/i.test(j) ? 'Admin' : j; }
   var STATUS_JADWAL = ['Terjadwal', 'Hadir', 'Sedang Tindakan', 'Menunggu Kasir', 'Selesai', 'Batal'];
+  /* v2.5.0: ALUR WAJIB. Satu aturan untuk server (mode Spreadsheet & Supabase), Tanya AI, dan tampilan.
+     Kunci = status sekarang, isi = status tujuan yang boleh dipilih langsung beserta perannya.
+     Sedang Tindakan → Menunggu Kasir tidak ada di sini karena hanya terjadi lewat simpan rekam medis (rm.simpan). */
+  var ALUR_JADWAL = {
+    'Terjadwal': { 'Hadir': ['owner', 'admin', 'dokter', 'perawat'], 'Batal': ['owner', 'admin'] },
+    'Hadir': { 'Sedang Tindakan': ['owner', 'admin', 'dokter', 'perawat'], 'Batal': ['owner', 'admin'] },
+    'Sedang Tindakan': {},
+    'Menunggu Kasir': { 'Selesai': ['owner', 'admin'] },
+    'Selesai': {},
+    'Batal': { 'Terjadwal': ['owner', 'admin'] }                       // memulihkan jadwal yang salah dibatalkan
+  };
+  CC.langkahJadwal = function (dari, peran) { var a = ALUR_JADWAL[dari] || {}; return Object.keys(a).filter(function (s) { return a[s].indexOf(peran) >= 0; }); };
+  /* null = boleh; selain itu { code, pesan } */
+  CC.tolakLangkah = function (dari, ke, peran) {
+    if (dari === ke || CC.langkahJadwal(dari, peran).indexOf(ke) >= 0) return null;
+    if (dari === 'Selesai') return { code: 'TERKUNCI', pesan: 'Kunjungan yang sudah Selesai tidak bisa dipindahkan ke status lain. Buat jadwal baru untuk kunjungan berikutnya.' };
+    if ((ALUR_JADWAL[dari] || {})[ke]) return { code: 'FORBIDDEN', pesan: ke === 'Batal' ? 'Pembatalan dilakukan oleh Admin/Owner.' : ke === 'Selesai' ? 'Status Selesai hanya bisa diberikan oleh Admin/Owner.' : 'Peran Anda tidak bisa mengubah status ini.' };
+    if (ke === 'Batal') return { code: 'ALUR', pesan: 'Kunjungan hanya bisa dibatalkan saat masih Terjadwal atau Hadir.' };
+    if (dari === 'Sedang Tindakan' && ke === 'Menunggu Kasir') return { code: 'ALUR', pesan: 'Pasien pindah ke Menunggu Kasir otomatis setelah dokter menyimpan rekam medis.' };
+    return { code: 'ALUR', pesan: 'Status harus berurutan: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai. Tidak bisa dari ' + dari + ' ke ' + ke + '.' };
+  };
   var SESI_JAM = 12;
 
   /* Skema database. Header baris 1 tiap tab = nama kolom di bawah ini.
@@ -615,10 +636,20 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     return {
       id: r.id, pasien_id: r.pasien_id, jenis: r.jenis, tgl_tindakan: r.tgl_tindakan, tgl_input: r.tgl_input,
       dokter_id: r.dokter_id, dokter: d ? namaDokter(d) : str(r.dokter_nama_tertulis), dokter_foto: d ? d.foto : '', dokter_warna: d ? d.warna : '',
-      dokter_nama_tertulis: r.dokter_nama_tertulis, keluhan: r.keluhan, objektif: r.objektif || '', diagnosa: r.diagnosa, rincian_tindakan: json(r.rincian_tindakan, []), tagihan_id: r.tagihan_id || '', tindakan: r.tindakan, tindakan_kode: str(r.tindakan_kode).split(',').filter(String),
+      dokter_nama_tertulis: r.dokter_nama_tertulis, keluhan: r.keluhan, objektif: r.objektif || '', diagnosa: r.diagnosa, rincian_tindakan: json(r.rincian_tindakan, []), tagihan_id: r.tagihan_id || '', jadwal_id: r.jadwal_id || '', tindakan: r.tindakan, tindakan_kode: str(r.tindakan_kode).split(',').filter(String),
       gigi: r.gigi, catatan: r.catatan, sumber: r.sumber, lampiran: json(r.lampiran, []), diinput_oleh: r.diinput_oleh, bisa_ubah: !!milik,
       resep: rMap && rMap[r.id] ? ringkasResep(rMap[r.id]) : null
     };
+  }
+
+  /* v2.5.0: rekam medis disimpan dokter → Menunggu Kasir, termasuk tindakan tanpa biaya. Hanya dari Sedang Tindakan,
+     supaya alur wajib tidak terlompati bila rekam medis disimpan saat status masih Terjadwal atau Hadir. */
+  function keKasir(ctx, jadwalId, pasienId) {
+    var j = jadwalId ? db().get('Jadwal', jadwalId) : null;
+    if (!j || j.pasien_id !== pasienId || j.status !== 'Sedang Tindakan') return false;
+    db().update('Jadwal', j.id, { status: 'Menunggu Kasir', diubah: env().nowStr() });
+    audit(ctx, 'STATUS', 'Jadwal', j.id, 'Sedang Tindakan → Menunggu Kasir (rekam medis disimpan)');
+    return true;
   }
 
   aksi('rm.simpan', {
@@ -683,7 +714,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         }
         db().update('Rekam_Medis', lamaId, row);
         audit(ctx, 'UBAH', 'Rekam_Medis', lamaId, pasien.nama + ' • ' + lama.jenis);
-        return { id: lamaId };
+        return { id: lamaId, ke_kasir: u.r === 'dokter' && lama.jenis === 'Baru' && keKasir(ctx, lama.jadwal_id, pasien.id) };
       }
       row.id = id('RM'); row.tgl_input = env().nowStr(); row.diinput_oleh = u.n; row.jadwal_id = str(d.jadwal_id);
       // v1.4.0: RM baru tanpa jadwal_id → kaitkan ke jadwal pasien hari ini milik dokter ini yang belum selesai
@@ -698,14 +729,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         if (resep) stokTerpakai = stokTerpakai.concat(simpanResep(ctx, row, resep, null));
       }
       db().insert('Rekam_Medis', [row]);
-      // v1.4.0: rekam medis diisi dokter → kartu otomatis ke "Menunggu Kasir" (tanpa biaya → langsung "Selesai")
-      if (jenis === 'Baru' && row.jadwal_id) {
-        var j = db().get('Jadwal', row.jadwal_id);
-        if (j && j.pasien_id === pasien.id && STATUS_AKTIF_RM.indexOf(j.status) >= 0) db().update('Jadwal', j.id, { status: row.tagihan_id ? 'Menunggu Kasir' : 'Selesai', diubah: env().nowStr() });
-      }
+      var pindah = jenis === 'Baru' && keKasir(ctx, row.jadwal_id, pasien.id);
       // Riwayat lama TIDAK memotong stok & TIDAK membuat tagihan (PRD F4a).
       audit(ctx, 'TAMBAH', 'Rekam_Medis', row.id, pasien.nama + ' • ' + jenis + ' • ' + tgl + (stokTerpakai.length ? ' • stok: ' + stokTerpakai.join(', ') : ''));
-      return { id: row.id, tagihan_id: row.tagihan_id || '', stok: stokTerpakai, resep: !!(resep && resep.item.length) };
+      return { id: row.id, tagihan_id: row.tagihan_id || '', stok: stokTerpakai, resep: !!(resep && resep.item.length), ke_kasir: pindah };
     }
   });
 
@@ -916,6 +943,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         return true;
       }).sort(function (a, b) { return (a.tanggal + a.jam).localeCompare(b.tanggal + b.jam) || num(a.no_antrean) - num(b.no_antrean); })
         .map(function (j) { return ringkasJadwal(j, pMap, dMap); });
+      // v2.5.0: penanda tagihan yang belum dibayar, untuk tombol Selesai di kartu Menunggu Kasir (Owner/Admin)
+      if (KASIR.indexOf(u.r) >= 0 && items.some(function (j) { return j.status === 'Menunggu Kasir'; })) {
+        var tagih = {}; db().all('Tagihan').forEach(function (t) { if (t.jadwal_id && t.status === 'Belum Bayar') tagih[t.jadwal_id] = 1; });
+        items.forEach(function (j) { if (j.status === 'Menunggu Kasir') j.belum_bayar = !!tagih[j.id]; });
+      }
       var hitung = {}; STATUS_JADWAL.forEach(function (s) { hitung[s] = 0; }); items.forEach(function (j) { hitung[j.status]++; });
       return { dari: dari, sampai: sampai, items: items, hitung: hitung };
     }
@@ -995,10 +1027,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var u = ctx.u, j = db().get('Jadwal', str(p.id)), s = str(p.status);
       if (!j) throw galat('NOT_FOUND', 'Jadwal tidak ditemukan.');
       if (STATUS_JADWAL.indexOf(s) < 0) throw galat('VALIDATION', 'Status tidak dikenal.');
-      // v1.5.0: kunjungan Selesai terkunci — kunjungan berikutnya lewat jadwal baru
-      if (j.status === 'Selesai' && s !== 'Selesai') throw galat('TERKUNCI', 'Kunjungan yang sudah Selesai tidak bisa dipindahkan ke status lain. Buat jadwal baru untuk kunjungan berikutnya.');
       if (u.r === 'dokter' && j.dokter_id !== u.f) throw galat('FORBIDDEN', 'Dokter hanya dapat mengubah status jadwal sendiri.');
-      if (s === 'Batal' && ['owner', 'admin'].indexOf(u.r) < 0) throw galat('FORBIDDEN', 'Pembatalan dilakukan oleh Admin/Owner.');
+      var tolak = CC.tolakLangkah(j.status, s, u.r);                    // v2.5.0: alur wajib; Selesai tetap terkunci (v1.5.0)
+      if (tolak) throw galat(tolak.code, tolak.pesan);
+      if (j.status === s) return { id: j.id, status: s };               // tombol tertekan dua kali: tidak ada yang berubah
       db().update('Jadwal', j.id, { status: s, diubah: env().nowStr() });
       audit(ctx, 'STATUS', 'Jadwal', j.id, j.status + ' → ' + s);
       return { id: j.id, status: s };
@@ -1398,7 +1430,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   function ringkasTagihan(t, pMap, dMap, mDP) {
     var x = pMap[t.pasien_id] || {}, d = dMap[t.dokter_id] || null, bayar = num(t.dibayar), rin = json(t.rincian, []), dp = infoDP(rin, num(t.total), mDP || petaDP());
     return {
-      id: t.id, pasien_id: t.pasien_id, pasien: x.nama || '(terhapus)', no_rm: x.no_rm || '', wa: x.wa || '', tanggal: t.tanggal || str(t.dibuat).slice(0, 10),
+      id: t.id, pasien_id: t.pasien_id, pasien: x.nama || '(terhapus)', no_rm: x.no_rm || '', wa: x.wa || '', optout_wa: ya(x.optout_wa), tanggal: t.tanggal || str(t.dibuat).slice(0, 10),
       jenis: t.jenis || 'Tindakan', dokter: d ? namaDokter(d) : '', rincian: rin, subtotal: num(t.subtotal), diskon: num(t.diskon), total: num(t.total),
       perlu_dp: dp.perlu, dp_saran: dp.saran, bertahap: bolehBertahap(t, dp),
       dibayar: bayar, sisa: Math.max(0, num(t.total) - bayar), status: t.status, catatan: t.catatan || '', ref_id: t.ref_id || '', jadwal_id: t.jadwal_id || ''
@@ -1437,13 +1469,14 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
   function menungguKasir(today) { return db().all('Jadwal').filter(function (j) { return j.tanggal === today && j.status === 'Menunggu Kasir'; }); }
   /* v1.4.0: jadwal pasien pindah ke "Selesai" begitu tagihannya dibayar.
+     v2.5.0: hanya dari "Menunggu Kasir"; tagihan yang dibayar lebih awal tidak melompati alur.
      v2.0.0: DP juga menyelesaikan kunjungan hari itu; sisanya tampil di Kasir → Menunggu pelunasan. */
   function selesaikanJadwal(t) {
     var semuaT = db().all('Tagihan'), now = env().nowStr();
     var belumLunas = function (jid, pid) { return semuaT.some(function (x) { return x.id !== t.id && (jid ? x.jadwal_id === jid : x.pasien_id === pid && !x.jadwal_id) && x.status === 'Belum Bayar' && x.jenis !== 'Pelunasan'; }); };
     if (t.jadwal_id) {
       var j = db().get('Jadwal', t.jadwal_id);
-      if (j && j.status !== 'Selesai' && j.status !== 'Batal' && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now });
+      if (j && j.status === 'Menunggu Kasir' && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now });
       return;
     }
     // tagihan manual tanpa jadwal: selesaikan kartu "Menunggu Kasir" pasien ini hari ini yang tidak punya tagihan terbuka
@@ -1500,7 +1533,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     roles: KASIR, fn: function (ctx) {
       var pakai = {}; db().all('Pembayaran').forEach(function (b) { pakai[str(b.metode)] = 1; });
       var items = metodeSemua().map(function (m) { m.dipakai = !!pakai[m.nama]; return m; });
-      return { items: items, jenis: CC.JENIS_METODE, bisa_kelola: ctx.u.r === 'owner', bawaan: !db().all('Metode_Bayar').length, bank: CC.BANK, wa_kwitansi: !notifWA().aktif.bayar ? '' : waOtomatisSiap() ? 'otomatis' : 'semi' };
+      return { items: items, jenis: CC.JENIS_METODE, bisa_kelola: ctx.u.r === 'owner', wa_otomatis: waOtomatisSiap(), bawaan: !db().all('Metode_Bayar').length, bank: CC.BANK, wa_kwitansi: !notifWA().aktif.bayar ? '' : waOtomatisSiap() ? 'otomatis' : 'semi' };
     }
   });
   aksi('metode.simpan', {
@@ -1646,6 +1679,29 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       return { mode: oto ? 'otomatis' : 'semi', url: oto ? '' : 'https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan) };
     }
   });
+  /* v2.5.0: kirim nomor rekening ke pasien dari lembar pembayaran (metode Transfer Bank saja).
+     o: { nama, klinik, nominal, tahap: ''|'DP'|'Pelunasan', hari_ini, metode: { bank, nama, nomor, atas_nama } }. Dipakai server & peramban. */
+  CC.pesanRekening = function (o) {
+    var m = o.metode, bank = (CC.BANK.filter(function (b) { return b.k === m.bank; })[0] || {}).n || str(m.nama).replace(/^transfer\s*/i, '');
+    return 'Halo ' + str(o.nama).split(' ')[0] + ', ' + (o.tahap === 'DP' ? 'uang muka (DP) perawatan Anda' : o.tahap === 'Pelunasan' ? 'sisa pelunasan perawatan Anda' : 'total perawatan Anda' + (o.hari_ini ? ' hari ini' : '')) + ' *Rp' + rupiah(o.nominal) + '*.\n\n' +
+      'Silakan transfer ke:\n*' + (bank ? bank + ' ' : '') + str(m.nomor) + '*' + (str(m.atas_nama) ? '\na.n. *' + str(m.atas_nama) + '*' : '') + '\n\nMohon kirim bukti transfer. Terima kasih.\n' + str(o.klinik);
+  };
+  aksi('kasir.rekeningWA', {
+    roles: KASIR, tulis: true, fn: function (ctx, p) {
+      var t = db().get('Tagihan', str(p.tagihan_id)); if (!t) throw galat('NOT_FOUND', 'Tagihan tidak ditemukan.');
+      if (t.status === 'Lunas' || t.status === 'Batal') throw galat('VALIDATION', 'Tagihan sudah ' + t.status.toLowerCase() + '.');
+      var m = metodeSemua().filter(function (x) { return x.aktif && x.id === str(p.metode_id); })[0];
+      if (!m || m.jenis !== 'Transfer Bank') throw galat('VALIDATION', 'Pilih metode Transfer Bank yang aktif.');
+      if (!m.nomor) throw galat('VALIDATION', 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.');
+      var x = db().get('Pasien', t.pasien_id); if (!x) throw galat('NOT_FOUND', 'Pasien tidak ditemukan.');
+      if (ya(x.optout_wa)) throw galat('VALIDATION', x.nama + ' memilih tidak menerima WhatsApp (opt-out).');
+      var wa = normWA(x.wa); if (!wa) throw galat('VALIDATION', 'Nomor WhatsApp pasien belum diisi.');
+      var nominal = Math.round(num(p.nominal)); if (nominal <= 0 || nominal > num(t.subtotal) - num(t.dibayar)) throw galat('VALIDATION', 'Nominal tidak sesuai tagihan.');
+      var oto = waOtomatisSiap(), pesan = CC.pesanRekening({ nama: x.nama, klinik: pengaturan().nama_klinik, nominal: nominal, tahap: ['DP', 'Pelunasan'].indexOf(str(p.tahap)) >= 0 ? str(p.tahap) : '', hari_ini: (str(t.tanggal) || str(t.dibuat).slice(0, 10)) === env().today(), metode: m });
+      db().insert('Log_WA', [{ id: id('WA'), waktu: env().nowStr(), pasien_id: x.id, jenis: 'rekening', mode: oto ? 'Otomatis' : 'Semi', status: oto ? (env().demo ? 'Terkirim (demo)' : 'Antri') : 'Dibuka di WhatsApp', tujuan: wa, pesan: pesan, ref_id: 'rek:' + t.id, oleh: ctx.u.n }]);
+      return { mode: oto ? 'otomatis' : 'semi', url: oto ? '' : 'https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan) };
+    }
+  });
   function dataKwitansi(b) {
     {
       var x = db().get('Pasien', b.pasien_id) || {}, rincian = [], ket = '', sisa = 0, sebelum = 0, diskon = 0, totalT = num(b.nominal);
@@ -1706,7 +1762,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * PENGINGAT WHATSAPP — PRD F7 (pola gas-notifikasi-wa-crm)
    * Semi-otomatis: tombol wa.me berisi teks. Otomatis: antrean → pemicu Fonnte.
    * ===================================================================== */
-  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi ditolak', resv_pilih: 'Minta pasien memilih jam', bebas: 'Pesan bebas' };
+  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', rekening: 'Nomor rekening', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi ditolak', resv_pilih: 'Minta pasien memilih jam', bebas: 'Pesan bebas' };
   var LABEL_WA_LAMA = { cicilan_h3: 'Cicilan H-3 (lama)', cicilan_h0: 'Cicilan hari-H (lama)', tunggakan: 'Tunggakan (lama)' };   // riwayat v1.x saja
   function isiTemplate(isi, v) {
     isi = str(isi);
@@ -2976,13 +3032,13 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     { j: 'Peran & hak akses', k: 'peran akses owner admin dokter perawat hak menu login akun',
       t: 'Empat peran: Owner (semua menu termasuk Master Data, Profil Klinik, Integrasi, Log Audit), Admin (jadwal, pasien, kasir per pasien, WhatsApp & reservasi, tim; gabungan admin/kasir/resepsionis; tidak melihat total harian, laporan, atau ringkasan keuangan), Dokter (jadwal & pasien miliknya, rekam medis baru; hanya melihat data pasien, tidak bisa mengubah, tapi boleh mendaftarkan pasien baru), Perawat (jadwal, pasien, rekam medis riwayat lama, obat & stok). Menu Tanya AI tersedia untuk semua peran. Akun dibuat & diubah Owner di Tim Klinik (username, sandi, centang wajib ganti sandi). Login bisa dengan username+sandi atau Google (email didaftarkan Owner di Integrasi → Login Google). Akun terkunci 15 menit setelah 5 kali salah sandi.' },
     { j: 'Jadwal & antrean', k: 'jadwal antrean status terjadwal hadir tindakan kasir selesai batal pindah board kanban kalender list jadwal ulang bentrok',
-      t: 'Menu Jadwal punya tampilan Board (kolom status), List, dan Kalender per dokter. Alur status: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai (atau Batal, khusus Owner/Admin). Pindah status: tombol Pindahkan, seret kartu (komputer), atau geser kartu ke kanan (HP). Dokter menyimpan rekam medis baru → kartu otomatis ke Menunggu Kasir (tanpa biaya langsung Selesai). Tagihan dibayar (lunas atau DP) → Selesai. Jenis kunjungan bisa dipilih atau diketik sendiri. Status Selesai TERKUNCI: tidak bisa dipindah ke status lain atau dijadwal ulang; untuk kunjungan berikutnya tekan "Buat Jadwal Baru". Antrean hari ini diurutkan: Terjadwal paling atas, Selesai paling bawah. Sistem menolak jadwal bentrok (dokter sama di jam beririsan; panjang kunjungan mengikuti durasi dokter di Tim Klinik, atau durasi khusus tindakan di Master Data) dan jadwal di tanggal lampau.' },
+      t: 'Menu Jadwal punya tampilan Board (kolom status), List, dan Kalender per dokter. Alur status: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai (atau Batal, khusus Owner/Admin). Alur ini wajib berurutan, tidak bisa dilompati atau mundur. Pindah status: tombol di kartu, menu titik tiga, seret kartu (komputer), atau geser kartu ke kanan (HP). Pasien Hadir dan Mulai Tindakan bisa ditekan Owner, Admin, Dokter, dan Perawat. Saat Sedang Tindakan, dokter menekan Isi Rekam Medis; begitu disimpan, pasien otomatis ke Menunggu Kasir, termasuk tindakan tanpa biaya. Rekam medis yang disimpan saat masih Terjadwal atau Hadir tidak memindahkan status. Selesai hanya oleh Owner/Admin: lewat pembayaran (lunas atau DP) atau tombol Selesai. Batal hanya dari Terjadwal atau Hadir. Jenis kunjungan bisa dipilih atau diketik sendiri. Status Selesai TERKUNCI: tidak bisa dipindah ke status lain atau dijadwal ulang; untuk kunjungan berikutnya tekan "Buat Jadwal Baru". Antrean hari ini diurutkan: Terjadwal paling atas, Selesai paling bawah. Sistem menolak jadwal bentrok (dokter sama di jam beririsan; panjang kunjungan mengikuti durasi dokter di Tim Klinik, atau durasi khusus tindakan di Master Data) dan jadwal di tanggal lampau.' },
     { j: 'Shift & jadwal dokter', k: 'shift jam operasional praktik dokter jadwal praktik shift 1 shift 2 jam kerja',
       t: 'Klinik memakai 2 shift. Owner mengatur jam mulai & selesai Shift 1 dan Shift 2 di Profil Klinik → tab Pengaturan. Di Tim Klinik → Ubah dokter → Jadwal praktik: aktifkan hari praktik lalu pilih Shift 1, Shift 2, Shift 1 + 2, atau Jam lain (isi manual). Hari yang memakai shift otomatis mengikuti jam shift terbaru bila jam shift diubah. Dokter boleh mengubah jadwal praktiknya sendiri.' },
     { j: 'Pasien & rekam medis', k: 'pasien rekam medis rm odontogram diagnosa objektif keluhan riwayat lama scan alergi no rm',
       t: 'Daftar pasien baru di menu Pasien (Owner/Admin/Dokter). No. RM dibuat otomatis; pasien lama bisa punya No. RM lama. Rekam medis baru (dokter): Keluhan, Odontogram FDI, Objektif, Diagnosa, tindakan dengan biaya bawaan master tarif (boleh disesuaikan per kunjungan) → otomatis jadi tagihan Kasir dan memotong stok bahan. Di formulir yang sama dokter bisa menulis Resep obat pasca tindakan (nama obat, jumlah, aturan pakai); obat dari stok klinik memotong stok dan masuk tagihan, obat "tebus di luar" hanya tercetak di resep. Riwayat Lama untuk menyalin catatan/scan kartu lama. Tombol "Isi dengan AI" mengisi formulir dari catatan/dikte/foto bila penyedia AI aktif; selalu periksa sebelum Simpan.' },
     { j: 'Kasir, kwitansi, DP & pelunasan', k: 'kasir tagihan bayar pembayaran kwitansi diskon dp uang muka pelunasan lunas metode bayar transfer qris bank cetak print pdf struk cicilan',
-      t: 'Kasir (Owner/Admin): pasien Menunggu Kasir tampil dengan angka merah di menu. Klik Bayar → satu layar berisi rincian, diskon, metode, dan uang diterima (kembalian dihitung otomatis) → Terima Pembayaran. Kwitansi langsung tampil dan bisa Dicetak (A5 atau struk 80/58 mm), Diunduh sebagai PDF, atau Dikirim lewat WhatsApp. Kwitansi lama bisa dibuka lagi dari Kasir → Lunas. DP hanya untuk perawatan yang ditandai "Perlu DP" oleh Owner di Master Data; setelah DP, kunjungan selesai dan sisanya tampil di Kasir → Menunggu pelunasan. Aplikasi tidak memakai cicilan. Kwitansi ber-QR bisa dicek keasliannya di #/cek-kwitansi. Metode bayar & logo bank diatur di Profil Klinik → Pembayaran.' },
+      t: 'Kasir (Owner/Admin): pasien Menunggu Kasir tampil dengan angka merah di menu. Klik Bayar → satu layar berisi rincian, diskon, metode, dan uang diterima (kembalian dihitung otomatis) → Terima Pembayaran. Bila metode Transfer dipilih, ada tombol Kirim rekening via WA (nomor dari Profil Klinik → Pembayaran). Kwitansi langsung tampil dan bisa Dicetak (A5 atau struk 80/58 mm), Diunduh sebagai PDF, atau Dikirim lewat WhatsApp. Kwitansi lama bisa dibuka lagi dari Kasir → Lunas. DP hanya untuk perawatan yang ditandai "Perlu DP" oleh Owner di Master Data; setelah DP, kunjungan selesai dan sisanya tampil di Kasir → Menunggu pelunasan. Aplikasi tidak memakai cicilan. Kwitansi ber-QR bisa dicek keasliannya di #/cek-kwitansi. Metode bayar & logo bank diatur di Profil Klinik → Pembayaran.' },
     { j: 'Reservasi online', k: 'reservasi online landing page link tautan booking slot tersedia penuh konfirmasi tolak durasi pasien baru lama',
       t: 'Kirim tautan reservasi ke pasien (menu Reservasi → Salin tautan, atau tombol Kirim tautan di percakapan). Pasien Baru mengisi data diri; Pasien Lama cukup nomor WhatsApp dan tanggal lahir. Pasien memilih keperluan, dokter, tanggal, dan jam bertanda Tersedia. Slot langsung ditahan dengan status Menunggu konfirmasi; Admin menekan Konfirmasi (jadwal dan data pasien baru dibuat otomatis) atau Tolak (slot terbuka lagi). Durasi slot bawaan diatur Owner di Tim Klinik → Ubah dokter; durasi khusus per tindakan di Master Data → Perawatan & Tarif.' },
     { j: 'WhatsApp', k: 'whatsapp wa fonnte pengingat template blast semi otomatis notifikasi',
@@ -3103,8 +3159,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       if (u.lama && d.durasi === undefined && (d.jenis !== undefined || d.dokter_id !== undefined)) delete u.isi.durasi;
       wajibAda('Pasien', u.isi.pasien_id, 'Pasien'); wajibAda('Dokter', u.isi.dokter_id, 'Dokter');
       return { jenis: u.jenis, judul: (u.lama ? 'Ubah jadwal ' : 'Jadwal baru ') + namaPasien(u.isi.pasien_id), rinci: u.rinci, payload: { data: u.isi } }; } },
-    'jadwal.status': { d: 'ubah status kunjungan. {id, status: ' + STATUS_JADWAL.join('|') + '}', siap: function (p) {
+    'jadwal.status': { d: 'ubah status kunjungan. {id, status: ' + STATUS_JADWAL.join('|') + '}. Harus berurutan: Terjadwal → Hadir → Sedang Tindakan; Menunggu Kasir hanya lewat rekam medis dokter; Selesai hanya dari Menunggu Kasir oleh owner/admin; Batal hanya dari Terjadwal/Hadir oleh owner/admin', siap: function (p, u) {
       var j = wajibAda('Jadwal', p.id, 'Jadwal'); if (STATUS_JADWAL.indexOf(str(p.status)) < 0) throw galat('VALIDATION', 'Status tidak dikenal.');
+      var tolak = CC.tolakLangkah(j.status, str(p.status), u.r); if (tolak) throw galat(tolak.code, tolak.pesan);
       return { jenis: str(p.status) === 'Batal' ? 'Batal' : 'Ubah', judul: 'Status kunjungan ' + namaPasien(j.pasien_id) + ', ' + tglIndo(j.tanggal) + ' ' + j.jam, rinci: [{ k: 'Status', dari: str(j.status), jadi: str(p.status) }], payload: { id: j.id, status: str(p.status) } }; } },
     'resv.konfirmasi': { d: 'terima reservasi online. {id}', siap: function (p) {
       var r = resvProses(p.id); if (!str(r.jam)) throw galat('VALIDATION', 'Permintaan lewat chat perlu dipilihkan jam di menu Reservasi.');
@@ -3191,7 +3248,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     var t = CC.AI_TULIS[nama]; if (!t) throw galat('VALIDATION', 'Perubahan ini tidak bisa lewat AI.');
     if (!aiBoleh(ctx.u, nama)) throw galat('FORBIDDEN', 'Peran Anda tidak memiliki akses untuk perubahan ini.');
     if (ctx.u.r === 'dokter' && nama === 'pasien.simpan' && p.data && str(p.data.id)) throw galat('FORBIDDEN', 'Dokter tidak bisa mengubah data pasien.');
-    var s = t.siap(p); s.aksi = nama; s.asal = p; return s;
+    var s = t.siap(p, ctx.u); s.aksi = nama; s.asal = p; return s;
   }
   function tampilUsul(s) { return { jenis: s.jenis, judul: s.judul, rinci: s.rinci, ingat: s.ingat || '' }; }
   CC.aiSimpanUsul = function (ctx, usul) {

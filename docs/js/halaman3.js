@@ -54,10 +54,10 @@
     Q('metode.list', {}).then(function (d) {
       var metode = d.items.filter(function (m) { return m.aktif; });
       if (!metode.length) { UI.toast('Belum ada metode pembayaran aktif. Atur di Profil Klinik → Pembayaran.', 'galat'); return; }
-      gambarBayar(t, metode, semua);
+      gambarBayar(t, metode, semua, !!d.wa_otomatis);
     }).catch(UI.galat);
   }
-  function gambarBayar(t, metode, semua) {
+  function gambarBayar(t, metode, semua, waOto) {
     var bisaDiskon = !t.dibayar && t.jenis !== 'DP Paket' && t.jenis !== 'Pelunasan', mulaiDP = t.perlu_dp && !t.dibayar;
     var st = { m: metode[0], mode: mulaiDP ? 'dp' : 'lunas', diskon: t.diskon || 0, bukti: '', putus: false };
     var lama = (semua || []).filter(function (x) { return x.pasien_id === t.pasien_id && x.id !== t.id && tungguLunas(x); }), sisaLama = lama.reduce(function (a, x) { return a + x.sisa; }, 0);
@@ -72,7 +72,7 @@
         '<div class="field" id="kbNom" data-f="nominal"><label>' + (mulaiDP ? 'Nominal DP' : 'Nominal dibayar') + '</label>' + inRp('nominal', mulaiDP ? t.dp_saran : 0) + '</div>' : '<input type="hidden" name="nominal">') +
       '<div class="field" data-f="metode"><label>Metode pembayaran</label><div class="pilih-metode" id="kbMetode">' + metode.map(function (m, i) { return '<button type="button" data-m="' + i + '" class="' + (i ? '' : 'aktif') + '">' + ik(m.jenis === 'Tunai' ? 'banknote' : /QRIS/i.test(m.jenis) ? 'qr-code' : /kartu/i.test(m.jenis) ? 'credit-card' : 'wallet', 'k') + esc(m.nama) + '</button>'; }).join('') + '</div></div>' +
       '<div class="field" id="kbTunai" data-f="diterima"><label>Uang diterima</label>' + inRp('diterima', 0, ' placeholder="Uang pas"') + '<div class="chips" id="kbCepat"></div><div class="kembali" id="kbKembali"></div></div>' +
-      '<div id="kbInfo"></div><div id="kbBukti"><button type="button" class="btn ghost kecil" id="kbUnggah">' + ik('upload', 'k') + 'Lampirkan bukti</button> <span class="muted kecil" id="kbNamaB">Opsional</span></div></form>';
+      '<div id="kbInfo"></div><div id="kbRek"></div><div id="kbBukti"><button type="button" class="btn ghost kecil" id="kbUnggah">' + ik('upload', 'k') + 'Lampirkan bukti</button> <span class="muted kecil" id="kbNamaB">Opsional</span></div></form>';
     var s = UI.sheet({
       judul: t.dibayar || t.jenis === 'Pelunasan' ? 'Pelunasan' : 'Pembayaran', isi: isi,
       tombol: [{ label: 'Tutup', kelas: 'ghost', aksi: 'tutup' }, { label: 'Bayar', ikon: 'check', kelas: 'hijau grow', aksi: bayar }],
@@ -84,6 +84,7 @@
           x = e.target.closest('[data-m]'); if (x) { st.m = metode[+x.getAttribute('data-m')]; $$('[data-m]', b).forEach(function (y) { y.classList.toggle('aktif', y === x); }); hitung(b, api); return; }
           x = e.target.closest('[data-uang]'); if (x) { $('[name=diterima]', b).value = (+x.getAttribute('data-uang')).toLocaleString('id-ID'); hitung(b, api); return; }
           x = e.target.closest('[data-salin]'); if (x) { var v = x.getAttribute('data-salin'); (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { UI.toast('Nomor disalin.'); }, function () { W.prompt('Salin nomor ini:', v); }); return; }
+          x = e.target.closest('#kbRekWA'); if (x) { kirimRekening(b, x); return; }
           if (e.target.closest('#kbLama')) { api.tutup(); lembarBayar(lama[0], semua); return; }
           if (e.target.closest('#kbUnggah')) unggah(b);
         });
@@ -97,11 +98,23 @@
       $('#kbSisa', b).textContent = rp(sisa);
       if (t.bertahap) { $$('[data-mode]', b).forEach(function (x) { x.classList.toggle('aktif', x.getAttribute('data-mode') === st.mode); }); $('#kbLunasN', b).textContent = rp(sisa); $('#kbNom', b).style.display = st.mode === 'dp' ? '' : 'none'; }
       $('#kbTunai', b).style.display = tunai ? '' : 'none'; $('#kbBukti', b).style.display = tunai ? 'none' : ''; $('#kbInfo', b).innerHTML = tunai ? '' : infoMetode(st.m);
+      $('#kbRek', b).innerHTML = st.m.jenis === 'Transfer Bank' ? tombolRekening(n) : '';
       if (tunai) {
         $('#kbCepat', b).innerHTML = n ? pecahan(n).map(function (p, i) { return '<button type="button" class="chip' + (dt === p ? ' aktif' : '') + '" data-uang="' + p + '">' + (i ? esc(rp(p)) : 'Uang pas') + '</button>'; }).join('') : '';
         var k = $('#kbKembali', b); k.className = 'kembali' + (dt && dt < n ? ' kurang' : ''); k.innerHTML = !dt || dt === n ? '' : dt < n ? 'Kurang <b>' + esc(rp(n - dt)) + '</b>' : 'Kembalian <b>' + esc(rp(dt - n)) + '</b>';
       }
       var tb = api.tombol(1); tb.lastChild.textContent = (t.bertahap && st.mode === 'dp' ? (mulaiDP ? 'Terima DP ' : 'Terima ') : 'Bayar ') + rp(n); tb.disabled = !n || n > sisa || (tunai && dt > 0 && dt < n);
+    }
+    /* v2.5.0: Kirim rekening via WA, hanya untuk metode Transfer. Nomornya dari Profil Klinik → Pembayaran. */
+    function tombolRekening(n) {
+      var kurang = !st.m.nomor ? 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.' : !t.wa ? 'Nomor WhatsApp pasien belum diisi.' : t.optout_wa ? 'Pasien memilih tidak menerima WhatsApp.' : '';
+      return '<div class="field"><button type="button" class="btn ghost penuh" id="kbRekWA"' + (kurang || n <= 0 ? ' disabled' : '') + '>' + ik('message-circle') + 'Kirim rekening via WA</button>' + (kurang ? '<div class="bantu">' + esc(kurang) + '</div>' : '') + '</div>';
+    }
+    function kirimRekening(b, btn) {
+      var n = nominalKini(b), sisa = sisaKini(), tahap = n < sisa ? 'DP' : t.dibayar || t.jenis === 'Pelunasan' ? 'Pelunasan' : '';
+      // mode semi: tab WhatsApp dibuka saat itu juga (masih di dalam klik) supaya tidak diblokir peramban; pencatatan menyusul
+      if (!waOto) W.open('https://wa.me/' + t.wa + '?text=' + encodeURIComponent(CC.pesanRekening({ nama: t.pasien, klinik: Sesi.boot.klinik.nama, nominal: n, tahap: tahap, hari_ini: t.tanggal === F.hariIni(), metode: st.m })), '_blank', 'noopener');
+      UI.kirim(btn, null, function () { return T('kasir.rekeningWA', { tagihan_id: t.id, metode_id: st.m.id, nominal: n, tahap: tahap }, { diam: true, tanpaSegar: true }); }).then(function (r) { if (r.mode === 'otomatis') UI.toast('Nomor rekening masuk antrean WhatsApp.'); }).catch(function () { });
     }
     function bayar(api, btn) {
       var b = api.body, d = { tagihan_id: t.id, metode: st.m.nama, bukti: st.bukti, nominal: nominalKini(b), dibayar_sebelum: t.dibayar || 0, app_url: location.origin + location.pathname };
@@ -191,7 +204,7 @@
           (!d.ada_dp && peran() === 'owner' ? '<div class="banner biru">' + ik('info') + '<span>Belum ada perawatan bertanda <b>Perlu DP</b>, jadi semua tagihan dibayar penuh. Tandai di Master Data bila ada yang memakai DP.</span><a class="btn ghost kecil" href="#/master">Buka Master Data</a></div>' : '') +
           '<section class="kartu ' + (d.menunggu.length ? 'sorot' : '') + '"><div class="kartu-head"><h2>Menunggu dibayar sekarang</h2><span class="badge ' + (d.menunggu.length ? 'kuning' : '') + '">' + d.menunggu.length + ' pasien</span></div>' + (d.menunggu.length ? '<div class="antrean-mini">' + d.menunggu.map(function (m, i) {
             return '<div class="kasir-baris"><span class="no-ant" style="width:auto;padding:0 10px">' + esc(m.jam) + '</span><div class="grow" style="min-width:0"><div class="tebal" style="font-size:15px">' + esc(m.pasien) + '</div><div class="muted kecil">' + esc(m.dokter) + (m.perlu_dp ? ' · <b>bisa DP</b>' : '') + (m.sisa_lama ? ' · sisa pelunasan lama ' + esc(rp(m.sisa_lama)) : '') + '</div></div>' +
-              (m.tagihan_id ? '<button class="btn hijau" data-bayar="' + esc(m.tagihan_id) + '">' + ik('banknote') + 'Bayar ' + esc(rp(m.total)) + '</button>' : '<button class="btn" data-buat="' + i + '">' + ik('plus') + 'Buat tagihan</button>') + '</div>';
+              (m.tagihan_id ? '<button class="btn hijau" data-bayar="' + esc(m.tagihan_id) + '">' + ik('banknote') + 'Bayar ' + esc(rp(m.total)) + '</button>' : '<button class="btn" data-buat="' + i + '">' + ik('plus') + 'Buat tagihan</button><button class="btn ghost" data-selesai="' + i + '">' + ik('check') + 'Selesai</button>') + '</div>';
           }).join('') + '</div>' : '<div class="muted">Tidak ada pasien yang menunggu. Pasien muncul di sini begitu dokter menyimpan rekam medis.</div>') + '</section>' +
           '<section class="kartu"><div class="stats">' + (r.masuk_hari_ini == null ? '' : stat('wallet', F.rpK(r.masuk_hari_ini), 'Masuk hari ini · ' + r.transaksi_hari_ini + ' transaksi')) + stat('receipt', r.belum, 'Tagihan belum lunas', r.belum > 0) + stat('hand-coins', r.pelunasan, 'Menunggu pelunasan', r.pelunasan > 0) + (r.piutang == null ? '' : stat('banknote', F.rpK(r.piutang), 'Total belum dibayar')) + '</div></section>' +
           '<section class="kartu rapat"><div style="padding:16px 16px 8px" class="tumpuk s"><label class="cari-pil">' + ik('search') + '<input id="kCari" type="search" autocomplete="off" data-cari placeholder="Nama pasien, No. RM, tindakan…" value="' + esc(h.q) + '"></label><div id="kFilter"></div></div><div id="kIsi"></div></section></div>';
@@ -213,6 +226,10 @@
         ctx.on('click', '[data-st]', function (e, b) { h.status = b.getAttribute('data-st'); gambar(arsip); });
         ctx.on('click', '#kBaru', function () { formTagihan(); });
         ctx.on('click', '[data-buat]', function (e, b) { var m = d.menunggu[+b.getAttribute('data-buat')]; formTagihan({ pasien_id: m.pasien_id, pasien: m.pasien, jadwal_id: m.jadwal_id }); });
+        ctx.on('click', '[data-selesai]', function (e, b) {                  // v2.5.0: kunjungan tanpa biaya ditutup Owner/Admin
+          var m = d.menunggu[+b.getAttribute('data-selesai')];
+          UI.kirim(b, null, function () { return T('jadwal.status', { id: m.jadwal_id, status: 'Selesai' }, { sesudah: [['kasir.list', {}]] }); }).then(function () { UI.toast(m.pasien + ': Selesai'); Router.muatUlang(); if (W.Shell && Shell._cekKasir) Shell._cekKasir(); }).catch(function () { });
+        });
         ctx.on('click', '#kAlih', function () {
           UI.konfirmasi({ judul: 'Ubah sisa cicilan jadi pelunasan?', pesan: '<b>' + d.warisan.paket + ' paket</b>' + (d.warisan.nominal == null ? '' : ' dengan total sisa <b>' + esc(rp(d.warisan.nominal)) + '</b>') + ' akan menjadi tagihan pelunasan. Riwayat pembayaran & kwitansi lama tetap tersimpan.', ok: 'Ubah sekarang' }).then(function (y) {
             if (y) T('kasir.alihkanCicilan', {}, { sesudah: [['kasir.list', {}]] }).then(function (x) { UI.toast(x.paket + ' paket diubah menjadi tagihan pelunasan.'); h.status = 'pelunasan'; Router.muatUlang(); }).catch(UI.galat);

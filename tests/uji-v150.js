@@ -29,6 +29,9 @@ const p = ['Budi Santoso', 'Citra Lestari', 'Dodi Pratama', 'Eka Putri'].map((n,
 const jd = ['09:00', '10:00', '11:00', '12:00'].map((jam, i) => S.post('jadwal.simpan', { data: { pasien_id: p[i].id, dokter_id: dok.id, tanggal: hariIni, jam: jam, jenis: 'Konsultasi' } }, TA).data);
 
 console.log('\n# 1. Status Selesai terkunci');
+// v2.5.0: alur wajib, jadi Selesai dicapai lewat semua langkah
+const sampaiKasir = i => { ['Hadir', 'Sedang Tindakan'].forEach(s => S.post('jadwal.status', { id: jd[i].id, status: s }, TA)); S.post('rm.simpan', { data: { pasien_id: p[i].id, jenis: 'Baru', diagnosa: 'Cek', jadwal_id: jd[i].id, tindakan_kode: ['TDK-KONSUL'], rincian_tindakan: [{ id: 'TDK-KONSUL', harga: 0 }] } }, TD); };
+sampaiKasir(0);
 ok(S.post('jadwal.status', { id: jd[0].id, status: 'Selesai' }, TA), 'admin menandai jadwal 09:00 Selesai');
 for (const s of ['Terjadwal', 'Hadir', 'Sedang Tindakan', 'Menunggu Kasir', 'Batal']) {
   const r = S.post('jadwal.status', { id: jd[0].id, status: s }, T);
@@ -40,12 +43,12 @@ cek('ubah / jadwal ulang kunjungan Selesai ditolak', !r.ok && r.error.code === '
 cek('status tetap Selesai', S.post('jadwal.list', { tgl: hariIni }, TA).data.items.find(j => j.id === jd[0].id).status === 'Selesai');
 const jBaru = ok(S.post('jadwal.simpan', { data: { pasien_id: p[0].id, dokter_id: dok.id, tanggal: hariIni, jam: '16:00', jenis: 'Kontrol' } }, TA), 'penjadwalan baru untuk pasien yang sama tetap bisa');
 cek('jadwal baru berstatus Terjadwal', S.post('jadwal.list', { tgl: hariIni }, TA).data.items.find(j => j.id === jBaru.id).status === 'Terjadwal');
-ok(S.post('jadwal.status', { id: jd[3].id, status: 'Batal' }, TA), 'status lain tetap bebas (Terjadwal → Batal)');
+ok(S.post('jadwal.status', { id: jd[3].id, status: 'Batal' }, TA), 'Terjadwal → Batal oleh admin');
 ok(S.post('jadwal.status', { id: jd[3].id, status: 'Terjadwal' }, TA), 'Batal → Terjadwal tetap boleh (tidak diminta dikunci)');
 
 console.log('\n# 2. Urutan antrean hari ini');
 S.post('jadwal.status', { id: jd[1].id, status: 'Hadir' }, TA);
-S.post('jadwal.status', { id: jd[2].id, status: 'Selesai' }, TA);
+sampaiKasir(2); S.post('jadwal.status', { id: jd[2].id, status: 'Selesai' }, TA);
 const ant = S.post('dash.data', {}, TA).data.antrean;
 const urut = ant.map(j => j.status);
 cek('Terjadwal paling atas', urut[0] === 'Terjadwal' && urut[1] === 'Terjadwal', urut);

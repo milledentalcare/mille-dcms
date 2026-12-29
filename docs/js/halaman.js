@@ -11,7 +11,7 @@
   var GAYA_STATUS = {
     'Terjadwal': { k: 'st-terjadwal', i: 'calendar-clock', lanjut: 'Pasien Hadir', il: 'user-round' },
     'Hadir': { k: 'st-hadir', i: 'user-round', lanjut: 'Mulai Tindakan', il: 'stethoscope', ket: 'Menunggu dipanggil' },
-    'Sedang Tindakan': { k: 'st-tindakan', i: 'stethoscope', lanjut: 'Ke Kasir', il: 'receipt' },
+    'Sedang Tindakan': { k: 'st-tindakan', i: 'stethoscope' },
     'Menunggu Kasir': { k: 'st-kasir', i: 'receipt', lanjut: 'Selesai', il: 'check' },
     'Selesai': { k: 'st-selesai', i: 'circle-check' }, 'Batal': { k: 'st-batal', i: 'ban' }
   };
@@ -169,6 +169,7 @@
         ctx.on('change', '#jTgl', function (e, i) { if (i.value) { h.tgl = i.value; Router.tampilkan(true); } });
         ctx.on('change', '#jDok', function (e, s) { h.dokter = s.value; Router.tampilkan(true); });
         ctx.on('click', '[data-lanjut]', function (e, b) { e.stopPropagation(); var j = cari(b.getAttribute('data-lanjut')), i = STATUS.indexOf(j.status); ubahStatus(j, STATUS[i + 1], key); });
+        ctx.on('click', '[data-isi-rm]', function (e, b) { e.stopPropagation(); isiRM(cari(b.getAttribute('data-isi-rm'))); });
         ctx.on('click', '[data-pindah]', function (e, b) { e.stopPropagation(); pindahKe(cari(b.getAttribute('data-pindah')), key); });
         ctx.on('click', '[data-jadwal-baru]', function (e, b) { e.stopPropagation(); jadwalBaruDari(cari(b.getAttribute('data-jadwal-baru'))); });
         ctx.on('click', '[data-kol]', function (e, b) { var i = +b.getAttribute('data-kol'), k = $('.kanban', ctx.el); if (h.tampil !== 'board') { h.tampil = 'board'; h.kolom = i; Router.tampilkan(true); return; } h.kolom = i; if (k) k.scrollTo({ left: i * k.clientWidth, behavior: 'smooth' }); $$('[data-kol]', ctx.el).forEach(function (x, j) { x.classList.toggle('aktif', j === i); }); });
@@ -199,10 +200,12 @@
       (t || j.alergi || sejak ? '<div class="baris wrap">' + (t ? '<span class="badge merah">' + ik('clock', 'k') + 'Terlambat ' + menitTelat(j) + ' mnt</span>' : '') + (sejak ? '<span class="badge">' + ik('clock', 'k') + 'sejak ' + esc(sejak) + '</span>' : '') + (j.alergi ? '<span class="badge merah" title="Alergi: ' + esc(j.alergi) + '">' + ik('triangle-alert', 'k') + 'Alergi</span>' : '') + '</div>' : '') +
       '<div class="baris kecil muted">' + M.avatar(j.dokter_foto, j.dokter, 'k') + '<span class="grow trunc">' + esc(j.dokter) + '</span>' +
       (j.wa ? '<a class="ib kecil" href="https://wa.me/' + esc(j.wa) + '" target="_blank" rel="noopener" aria-label="WhatsApp">' + ik('message-circle', 'k') + '</a>' : '') +
-      (kunci ? '' : '<button class="ib kecil" data-pindah="' + esc(j.id) + '" aria-label="Pilih status lain" title="Pilih status lain">' + ik('more-horizontal', 'k') + '</button>') + '</div>' +
+      (!CC.langkahJadwal(j.status, peran()).length ? '' : '<button class="ib kecil" data-pindah="' + esc(j.id) + '" aria-label="Pilih status lain" title="Pilih status lain">' + ik('more-horizontal', 'k') + '</button>') + '</div>' +
       (kunci ? (bisa(['owner', 'admin']) ? '<button class="btn ghost kecil penuh" data-jadwal-baru="' + esc(j.id) + '" title="Status Selesai terkunci">' + ik('calendar-plus', 'k') + 'Jadwal lagi</button>' : '')
-        : j.status === 'Menunggu Kasir' && bisa(['owner', 'admin']) ? '<a class="btn lanjut st-kasir" href="#/kasir">' + ik('banknote') + 'Buka Kasir</a>'
-        : j.status === 'Menunggu Kasir' ? '' : '<button class="btn lanjut ' + GAYA_STATUS[STATUS[STATUS.indexOf(j.status) + 1]].k + '" data-lanjut="' + esc(j.id) + '">' + ik(g.il) + esc(g.lanjut) + '</button>') + '</article>';
+        : j.status === 'Sedang Tindakan' ? (dokterIni(j) ? '<button class="btn lanjut st-tindakan" data-isi-rm="' + esc(j.id) + '">' + ik('file-heart') + 'Isi Rekam Medis</button>' : '<div class="ant-tunggu">Menunggu rekam medis dokter</div>')
+        : j.status === 'Menunggu Kasir' && !bisa(['owner', 'admin']) ? '<div class="ant-tunggu">Menunggu Admin di kasir</div>'
+        : j.status === 'Menunggu Kasir' && j.belum_bayar !== false ? '<a class="btn lanjut st-kasir" href="#/kasir">' + ik('banknote') + 'Buka Kasir</a>'
+        : !bisa(['owner', 'admin', 'dokter', 'perawat']) ? '' : '<button class="btn lanjut ' + GAYA_STATUS[STATUS[STATUS.indexOf(j.status) + 1]].k + '" data-lanjut="' + esc(j.id) + '">' + ik(g.il) + esc(g.lanjut) + '</button>') + '</article>';
   }
   /* Angka besar per status; ketuk untuk melompat ke kolomnya */
   function stripStatus(items, h) {
@@ -242,10 +245,25 @@
     if (!dok.length) return '<div class="kartu">' + kosong('stethoscope', 'Belum ada dokter aktif. Tambahkan di menu Tim Klinik.') + '</div>';
     return '<div class="kal" style="grid-template-columns:56px repeat(' + dok.length + ',minmax(180px,1fr));max-height:70vh;overflow:auto"><div class="kal-jam"><div class="kal-head" style="border:0"></div>' + jam + '</div>' + kol + '</div>';
   }
+  function dokterIni(j) { return peran() === 'dokter' && j.dokter_id === Sesi.me.ref_id; }
+  /* v2.5.0: Isi Rekam Medis dari kartu/rincian jadwal. Bila kunjungan ini sudah punya rekam medis (disimpan saat Terjadwal/Hadir),
+     catatan itu yang dibuka, supaya tidak ada rekam medis dan tagihan ganda. */
+  function isiRM(j) {
+    if (!j) return;
+    Q('pasien.get', { id: j.pasien_id }).then(function (d) {
+      var ada = (d.riwayat || []).filter(function (x) { return x.jenis === 'Baru' && x.jadwal_id === j.id && x.bisa_ubah; })[0], kasir = j.status === 'Sedang Tindakan';
+      Form.rm(d.pasien, 'Baru', ada ? Object.assign({}, ada, { ke_kasir: kasir }) : { jadwal_id: j.id, tindakan_kode: j.tindakan_id ? [j.tindakan_id] : [], ke_kasir: kasir });
+    }).catch(UI.galat);
+  }
   /* Ubah status — optimistic UI: kartu pindah seketika, server menyusul (1 panggilan + _sesudah) */
-  function ubahStatus(j, status, key) {
+  function ubahStatus(j, status, key, yakin) {
     if (!j || j.status === status) return;
-    if (j.status === 'Selesai') { UI.toast('Kunjungan yang sudah Selesai terkunci. Buat jadwal baru untuk kunjungan berikutnya.', 'info'); return; }
+    var tolak = CC.tolakLangkah(j.status, status, peran());                 // v2.5.0: alur wajib, aturan yang sama dijaga server
+    if (tolak) { UI.toast(tolak.pesan, 'info'); return; }
+    if (status === 'Selesai' && j.belum_bayar && !yakin) {
+      UI.konfirmasi({ judul: 'Tagihan belum dibayar', pesan: 'Kunjungan ' + esc(j.pasien) + ' akan ditandai Selesai. Tagihannya tetap ada di Kasir → Belum lunas.', ok: 'Tandai Selesai' }).then(function (y) { if (y) ubahStatus(j, status, key, true); });
+      return;
+    }
     var k = Data.kunci('jadwal.list', key), e = Data.c[k], lama = j.status;
     if (e) { e.d.items.forEach(function (x) { if (x.id === j.id) { x.status = status; x.diubah = F.hariIni() + ' ' + F.jamKini(); } }); e.tulis = false; Router.tampilkan(true); }
     T('jadwal.status', { id: j.id, status: status }, { diam: true, sesudah: [['jadwal.list', key]] }).then(function () {
@@ -264,7 +282,8 @@
   function pindahKe(j, key) {
     if (!j) return;
     if (j.status === 'Selesai') return jadwalBaruDari(j);
-    var pilihan = STATUS.concat(bisa(['owner', 'admin']) ? ['Batal'] : []).filter(function (s) { return s !== j.status; });
+    var pilihan = CC.langkahJadwal(j.status, peran());
+    if (!pilihan.length) return;
     var s = UI.sheet({
       judul: 'Pindahkan ' + j.pasien + ' ke…',
       isi: '<div class="list-sederhana">' + pilihan.map(function (p) { return '<div><button class="baris grow btn teks" style="justify-content:flex-start;padding:0" data-st="' + esc(p) + '">' + badgeStatus(p) + '<span class="grow"></span>' + ik('chevron-right', 'k') + '</button></div>'; }).join('') + '</div>'
@@ -278,13 +297,13 @@
   }
   function detailJadwal(j, key) {
     if (!j) return;
-    var bolehRM = peran() === 'dokter' && j.dokter_id === Sesi.me.ref_id && (j.status === 'Hadir' || j.status === 'Sedang Tindakan');
+    var bolehRM = dokterIni(j) && (j.status === 'Hadir' || j.status === 'Sedang Tindakan');
     var s = UI.sheet({
       judul: 'Jadwal #' + j.no_antrean,
       isi: '<div class="tumpuk"><div class="baris">' + M.avatar('', j.pasien, 'b') + '<div class="grow"><div class="h2">' + esc(j.pasien) + '</div><div class="muted kecil mono">' + esc(j.no_rm) + '</div></div>' + badgeStatus(j.status) + '</div>' +
         (j.alergi ? '<div class="banner merah">' + ik('triangle-alert') + '<span><b>Alergi:</b> ' + esc(j.alergi) + '</span></div>' : '') +
         '<div class="list-sederhana"><div>' + ik('calendar') + '<span>' + esc(F.hariPanjang(j.tanggal)) + ', ' + esc(j.jam) + '</span></div><div>' + ik('stethoscope') + '<span>' + esc(j.dokter) + '</span></div><div>' + ik('file-heart') + '<span>' + tag(j.jenis) + ' ' + esc(namaTindakan(j.tindakan_id)) + '</span></div>' + (j.catatan ? '<div>' + ik('file-text') + '<span>' + esc(j.catatan) + '</span></div>' : '') + '</div>' +
-        '<div class="aksi-cepat"><a class="btn ghost" href="#/pasien/' + esc(j.pasien_id) + '" data-tutup>' + ik('user-round') + 'Profil</a>' + (j.wa ? '<a class="btn ghost" href="https://wa.me/' + esc(j.wa) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'WA</a>' : '') + (j.status === 'Selesai' ? '' : '<button class="btn ghost" data-aksi="pindah">' + ik('move-right') + 'Status</button>') + '</div>' +
+        '<div class="aksi-cepat"><a class="btn ghost" href="#/pasien/' + esc(j.pasien_id) + '" data-tutup>' + ik('user-round') + 'Profil</a>' + (j.wa ? '<a class="btn ghost" href="https://wa.me/' + esc(j.wa) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'WA</a>' : '') + (!CC.langkahJadwal(j.status, peran()).length ? '' : '<button class="btn ghost" data-aksi="pindah">' + ik('move-right') + 'Status</button>') + '</div>' +
         (j.status === 'Selesai' ? '<div class="banner biru">' + ik('lock') + '<span>Kunjungan sudah <b>Selesai</b> dan terkunci. Untuk kunjungan berikutnya, buat jadwal baru.</span></div>' : '') +
         (bolehRM ? '<button class="btn penuh" data-aksi="rm">' + ik('file-heart') + 'Isi Rekam Medis Kunjungan Ini</button>' : '') +
         (bisa(['owner', 'admin']) ? (j.status === 'Selesai' ? '<button class="btn penuh" data-aksi="baru">' + ik('calendar-plus') + 'Buat Jadwal Baru</button>' : '<button class="btn ghost penuh" data-aksi="edit">' + ik('pencil') + 'Ubah / Jadwal Ulang</button>') : '') + '</div>'
@@ -294,7 +313,7 @@
       if (a === 'pindah') pindahKe(j, key);
       if (a === 'edit') Form.jadwal(j);
       if (a === 'baru') jadwalBaruDari(j);
-      if (a === 'rm') Q('pasien.get', { id: j.pasien_id }).then(function (d) { Form.rm(d.pasien, 'Baru', { jadwal_id: j.id, tindakan_kode: j.tindakan_id ? [j.tindakan_id] : [] }); }).catch(UI.galat);
+      if (a === 'rm') isiRM(j);
     });
   }
   /* Seret & lepas (komputer) */
@@ -696,14 +715,14 @@
         '<div class="field"><div id="lamp"></div></div></form>';
       UI.sheet({
         judul: judul, lebar: true, draf: baru ? 'rm_' + p.id + '_' + jenis : null, isi: isi,
-        tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Simpan', ikon: 'check', aksi: function (api, btn) {
+        tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: x.ke_kasir ? 'Simpan & kirim ke Kasir' : 'Simpan', ikon: 'check', aksi: function (api, btn) {
           var f = M.ambilForm(api.body);
           var data = { id: x.id || '', pasien_id: p.id, jenis: lama ? 'Riwayat Lama' : 'Baru', jadwal_id: x.jadwal_id || '', hanya_scan: scan,
             tgl_tindakan: f.tgl_tindakan || '', dokter_id: f.dokter_id === '__lain' ? '' : (f.dokter_id || ''), dokter_nama_tertulis: f.dokter_id === '__lain' ? f.dokter_nama_tertulis : '',
             keluhan: f.keluhan, objektif: f.objektif || '', diagnosa: f.diagnosa, rincian_tindakan: JSON.parse(f.rincian_tindakan || '[]'), tindakan: f.tindakan, tindakan_kode: (f.tindakan_kode || '').split(',').filter(Boolean), gigi: f.gigi, catatan: f.catatan, sumber: f.sumber, lampiran: JSON.parse(f.lampiran || '[]') };
           if (resep) data.resep = resep.nilai();                                // v2.0.0: resep tersimpan bersama rekam medis (1 panggilan)
-          UI.kirim(btn, api.body, function () { return T('rm.simpan', { data: data }, { sesudah: [['pasien.get', { id: p.id }], ['inv.list', {}]] }); }).then(function () {
-            api.tutup(); UI.toast(lama ? 'Riwayat lama tersimpan.' : data.resep && data.resep.item.length ? 'Rekam medis & resep tersimpan.' : 'Rekam medis tersimpan.');
+          UI.kirim(btn, api.body, function () { return T('rm.simpan', { data: data }, { sesudah: [['pasien.get', { id: p.id }], ['inv.list', {}]] }); }).then(function (r) {
+            api.tutup(); UI.toast(r && r.ke_kasir ? 'Rekam medis tersimpan. ' + p.nama + ' menunggu kasir.' : lama ? 'Riwayat lama tersimpan.' : data.resep && data.resep.item.length ? 'Rekam medis & resep tersimpan.' : 'Rekam medis tersimpan.');
             if (Router.saatIni.id === 'pasien' && Router.saatIni.param[0] === p.id) Router.muatUlang(); else Router.ke('#/pasien/' + p.id);
           }).catch(function () { });
         } }],
