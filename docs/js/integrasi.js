@@ -145,8 +145,7 @@
       '<div class="field" data-f="jam_kirim" style="max-width:320px"><label>Mulai kirim pukul</label>' + pilihan('jam_kirim', 6, 20, n.jam_kirim, function (i) { return (i < 10 ? '0' : '') + i + '.00 WIB'; }) + '</div>' +
       '<div class="baris" style="justify-content:flex-end"><button class="btn" id="igSimpanNotif">' + ik('check') + 'Simpan pengaturan notifikasi</button></div></form>' +
       '<section class="kartu tumpuk"><div class="kartu-head"><h2>' + ik('file-text') + ' Template pesan</h2><a class="btn ghost kecil" href="#/wa">' + ik('external-link', 'k') + 'Buka antrean & riwayat</a></div>' +
-      '<div class="banner biru">' + ik('info') + '<span>Variabel: ' + w.variabel.map(function (v) { return '<span class="mono">' + esc(v) + '</span>'; }).join(' ') + '</span></div>' +
-      w.template.map(function (t) { return '<div class="field"><label>' + esc(t.label) + '</label><textarea class="in" rows="3" data-tpl="' + esc(t.id) + '" data-belum="' + (t.belum ? 1 : '') + '">' + esc(t.isi) + '</textarea><div class="baris" style="justify-content:flex-end;margin-top:6px"><button class="btn ghost kecil" data-simpan-tpl="' + esc(t.id) + '">' + ik('check', 'k') + 'Simpan template</button></div></div>'; }).join('') + '</section></div>';
+      '<div class="muted kecil">Semua pesan yang dikirim aplikasi bisa diubah di sini. Tulisan dalam kurung kurawal terisi sendiri; ketuk untuk menyisipkan.</div></section>' + TplWA.html(w.template) + '</div>';
     /* v1.6.0: webhook WA masuk + asisten AI */
     ctx.on('click', '#igWaWebhook', function (e, b) {
       var lanjut = w.ai.webhook_rahasia ? UI.konfirmasi({ judul: 'Buat alamat webhook baru?', pesan: 'Alamat lama langsung tidak berlaku. Tempel alamat baru di dashboard Fonnte setelah ini.', ok: 'Buat baru' }) : Promise.resolve(true);
@@ -157,7 +156,7 @@
     ctx.on('input', '#igIns', function (e, i) { var n = $('#igInsJml', el); if (n) n.textContent = i.value.length; });
     ctx.on('click', '#igGayaSimpan', function (e, b) {
       var f = $('#igGaya', el), g = f.querySelector('[name="ai_gaya"]:checked');
-      UI.kirim(b, f, function () { return T('integrasi.gaya', { gaya: g ? g.value : 'sopan', instruksi: f.querySelector('[name="ai_instruksi"]').value }); }).then(function (r) { UI.toast('Gaya bahasa AI: ' + r.label + '.'); Router.muatUlang(); }).catch(function () { });
+      UI.kirim(b, f, function () { return T('integrasi.gaya', { gaya: g ? g.value : 'hangat', instruksi: f.querySelector('[name="ai_instruksi"]').value }); }).then(function (r) { UI.toast('Gaya bahasa AI: ' + r.label + '.'); Router.muatUlang(); }).catch(function () { });
     });
     ctx.on('click', '#igWaAiSimpan', function (e, b) {
       var f = $('#igWaAi', el), hari = [];
@@ -182,11 +181,7 @@
       var notif = { aktif: aktif, hari_jadwal: +f.hari_jadwal, hari_pelunasan: +f.hari_pelunasan, kirim_harian: !!f.kirim_harian, jam_kirim: +f.jam_kirim };
       UI.kirim(b, $('#igNotif', el), function () { return T('integrasi.waNotif', { notif: notif }); }).then(function (r) { UI.toast(r.peringatan || 'Pengaturan notifikasi disimpan.', r.peringatan ? 'info' : 'ok'); Router.muatUlang(); }).catch(function () { });
     });
-    ctx.on('click', '[data-simpan-tpl]', function (e, b) {
-      var id = b.getAttribute('data-simpan-tpl'), t = $('[data-tpl="' + id + '"]', el);
-      UI.kirim(b, null, function () { return (t.getAttribute('data-belum') ? T('integrasi.waNotif', {}) : Promise.resolve()).then(function () { return T('wa.template', { id: id, isi: t.value }); }); })
-        .then(function () { t.removeAttribute('data-belum'); UI.toast('Template tersimpan.'); }).catch(function () { });
-    });
+    TplWA.pasang(ctx, el, w.template);
   }
 
   /* v1.6.0: kartu "Pesan masuk & Asisten AI" di tab WhatsApp */
@@ -202,8 +197,8 @@
     ['ai', 'Chat dengan AI (selalu)', 'AI membalas setiap saat, termasuk di jam shift. Staf tetap bisa menekan <b>Ambil alih</b>.'],
     ['campuran', 'Campuran (disarankan)', 'Di jam Shift 1 / Shift 2 pesan diteruskan ke staf; di luar jam itu AI yang membalas.']];
   var GAYA_OP = [                                                                   // v1.8.0
-    ['sopan', 'Sopan (bawaan)', 'Ramah dan sopan. Contoh: "Halo Kak, klinik buka Senin–Sabtu pukul 09.00–21.00."'],
-    ['hangat', 'Santai & hangat', 'Seperti ngobrol dengan teman, boleh emoji. Contoh: "Halo Kak! Kita buka Senin–Sabtu jam 9 pagi sampai 9 malam ya 😊"'],
+    ['hangat', 'Santai & hangat (bawaan)', 'Seperti ngobrol dengan teman, boleh emoji. Contoh: "Halo Kak! Kita buka Senin–Sabtu jam 9 pagi sampai 9 malam ya 😊"'],
+    ['sopan', 'Sopan', 'Ramah dan sopan. Contoh: "Halo Kak, klinik buka Senin–Sabtu pukul 09.00–21.00."'],
     ['formal', 'Formal', 'Bahasa baku tanpa emoji. Contoh: "Selamat siang, Bapak/Ibu. Klinik kami buka Senin–Sabtu pukul 09.00–21.00."']];
   var TG_MODE_OP = [
     ['perintah', 'Perintah saja (bawaan)', 'Bot hanya untuk tim klinik yang terdaftar (isi rekam medis / pasien baru). Chat lain hanya dibalas Chat ID-nya.'],
@@ -234,7 +229,7 @@
       // v1.8.0: gaya bahasa & instruksi tambahan (dipakai WA dan Telegram)
       '<form class="kartu tumpuk" id="igGaya" onsubmit="return false"><div class="kartu-head"><h2>' + ik('sparkles') + ' Gaya bahasa & instruksi AI</h2><span class="muted kecil">Berlaku untuk WhatsApp & Telegram</span></div>' +
       '<div class="muted kecil">Mengatur cara AI menyapa pasien di WhatsApp dan bot Telegram. Instruksi tambahan juga dipakai Tanya AI (di aplikasi dan di Telegram tim). Aturan keamanan tetap berlaku di semua gaya: AI tidak mengarang harga atau jadwal, tidak membuka data pasien, dan mengarahkan keadaan darurat ke IGD.</div>' +
-      '<div class="lbl">Gaya bahasa</div>' + pilihMode('ai_gaya', GAYA_OP, a.gaya || 'sopan') +
+      '<div class="lbl">Gaya bahasa</div>' + pilihMode('ai_gaya', GAYA_OP, a.gaya || 'hangat') +
       '<div class="field"><label for="igIns">Konteks / instruksi tambahan untuk AI</label><textarea class="in ig-instruksi" id="igIns" name="ai_instruksi" maxlength="1000" placeholder="mis. Parkir motor gratis di depan klinik. Promo scaling Rp 150.000 sampai 31 Desember. Akhiri jawaban dengan menawarkan reservasi.">' + esc(a.instruksi || '') + '</textarea>' +
       '<div class="bantu"><span id="igInsJml">' + String(a.instruksi || '').length + '</span>/1000 karakter. Tulis fakta atau kebiasaan klinik yang perlu diketahui AI.</div></div>' +
       '<div class="baris" style="justify-content:flex-end"><button type="button" class="btn" id="igGayaSimpan">' + ik('check') + 'Simpan gaya bahasa</button></div></form>';

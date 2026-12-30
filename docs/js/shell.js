@@ -183,12 +183,31 @@
       clearInterval(W._denyut); clearTimeout(W._awalDenyut);
       W._awalDenyut = setTimeout(function () { denyut(true); }, 3000);
       W._denyut = setInterval(denyut, 15000);
-      this._denyutKini = denyut;
+      this._denyutKini = denyut; this.pantauJadwal();
       if (!W._visDenyut) {
         W._visDenyut = true; W._gerak = Date.now();
         ['pointerdown', 'keydown', 'mousemove', 'touchstart'].forEach(function (ev) { D.addEventListener(ev, function () { W._gerak = Date.now(); }, { passive: true }); });
         D.addEventListener('visibilitychange', function () { if (!D.hidden && Shell._denyutKini) { W._gerak = Date.now(); Shell._denyutKini(true); } });
       }
+    },
+    /* v2.6.0: papan jadwal ikut pindah di semua perangkat. Yang ditanyakan berkala hanya nomor versi jadwal (?j=1, dari cache Apps Script,
+       database tidak dibaca); daftar jadwal baru diambil bila nomornya berubah. Tiap 8 detik saat dipakai, 20 detik saat layar didiamkan,
+       dan hanya selama halaman Jadwal terlihat. Backend lama yang belum mengenal ?j=1 tetap memakai denyut 45 detik. */
+    pantauJadwal: function () {
+      var C = W.CONFIG || {}, versi = '', sibuk = false, akhir = 0, mati = false; clearInterval(W._denyutJ); if (C.DEMO || !C.GAS_API_URL) return;
+      W._denyutJ = setInterval(function () {
+        if (D.hidden || !Sesi.me || !Router.saatIni || Router.saatIni.id !== 'jadwal') { akhir = 0; return; }
+        var diam = Date.now() - (W._gerak || 0);
+        if (mati || sibuk || diam < 1500 && Date.now() - akhir < 12000 || Date.now() - akhir < (diam > 120000 ? 19500 : 7500)) return;       // jangan memindah layar persis saat sedang disentuh
+        sibuk = true; akhir = Date.now();
+        fetch(C.GAS_API_URL + '?j=1&t=' + akhir).then(function (r) { return r.json(); }).then(function (r) {
+          var v = r && r.data && r.data.v; if (!v) { mati = true; return; }
+          if (v === versi) return;
+          var h = W.HST.jadwal || {}, p = { tgl: h.tgl || F.hariIni() }, k = Data.kunci('jadwal.list', p);
+          if (Data.inflight[k]) return;                                     // sedang diambil: nomor versi baru dicatat pada giliran berikutnya
+          return Data._jaringan('jadwal.list', p, k, true).then(function () { versi = v; });
+        }).catch(function () { }).then(function () { sibuk = false; });
+      }, 1000);
     },
     /* v2.0.0: menu yang disatukan. Anak menu (induk) tampil sebagai tab di atas halaman induknya. */
     keluarga: function (id) {

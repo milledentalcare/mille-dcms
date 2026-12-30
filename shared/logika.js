@@ -14,7 +14,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 (function (CC) {
   'use strict';
 
-  CC.VERSI = '2.5.0';
+  CC.VERSI = '2.6.0';
   CC.A = {};             // registry aksi: { roles, tulis, publik, tanpaKunci, fn(ctx, p) }
 
   /* ---------------- KONSTANTA ---------------- */
@@ -57,7 +57,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     Pegawai: ['id', 'nama', 'jabatan', 'wa', 'foto', 'tgl_gabung', 'status', 'pengguna_id', 'dibuat', 'diubah'],
     Pasien: ['id', 'no_rm', 'nama', 'no_rm_lama', 'pasien_lama', 'nik', 'tgl_lahir', 'jk', 'wa', 'alamat', 'alergi', 'tgl_daftar', 'optout_wa', 'dibuat_oleh', 'diubah'],
     Rekam_Medis: ['id', 'pasien_id', 'jenis', 'tgl_tindakan', 'tgl_input', 'dokter_id', 'dokter_nama_tertulis', 'keluhan', 'diagnosa', 'tindakan', 'tindakan_kode', 'gigi', 'catatan', 'sumber', 'lampiran', 'jadwal_id', 'diinput_oleh', 'diubah', 'objektif', 'rincian_tindakan', 'tagihan_id'],
-    Jadwal: ['id', 'pasien_id', 'dokter_id', 'tanggal', 'jam', 'durasi', 'jenis', 'tindakan_id', 'status', 'no_antrean', 'catatan', 'dibuat_oleh', 'diubah'],
+    Jadwal: ['id', 'pasien_id', 'dokter_id', 'tanggal', 'jam', 'durasi', 'jenis', 'tindakan_id', 'status', 'no_antrean', 'catatan', 'dibuat_oleh', 'diubah', 'status_oleh'],   // v2.6.0: status_oleh = siapa yang terakhir memindahkan status
     Master_Kategori: ['id', 'nama', 'warna', 'urutan', 'aktif', 'diubah'],
     Master_Tindakan: ['id', 'nama', 'kategori_id', 'tarif', 'durasi', 'bahan', 'aktif', 'diubah_oleh', 'diubah', 'perlu_dp', 'dp', 'durasi_khusus'],   // v2.0.0: perlu_dp + dp (nominal DP disarankan); v2.2.0: durasi_khusus (kosong = ikut dokter)
     Master_Paket_Ortho: ['id', 'nama', 'harga', 'dp', 'tenor', 'interval_kontrol', 'aktif', 'diubah'],
@@ -71,7 +71,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     Resep: ['id', 'pasien_id', 'rekam_medis_id', 'jadwal_id', 'tanggal', 'dokter_id', 'item', 'catatan', 'status', 'tagihan_id', 'dibuat_oleh', 'dibuat', 'diserahkan_oleh', 'diserahkan_pada', 'diubah'],   // v2.0.0
     Mutasi_Stok: ['id', 'tanggal', 'barang_id', 'arah', 'jumlah', 'referensi', 'keterangan', 'oleh', 'sisa'],
     Pengeluaran: ['id', 'tanggal', 'kategori', 'nominal', 'keterangan', 'nota', 'dicatat_oleh'],
-    Log_WA: ['id', 'waktu', 'pasien_id', 'jenis', 'mode', 'status', 'tujuan', 'pesan', 'ref_id', 'oleh'],
+    Log_WA: ['id', 'waktu', 'pasien_id', 'jenis', 'mode', 'status', 'tujuan', 'pesan', 'ref_id', 'oleh', 'lampiran'],   // v2.6.0: lampiran = tautan gambar QRIS
     Template_WA: ['id', 'jenis', 'isi', 'nama'],
     Audit_Log: ['id', 'waktu', 'pengguna', 'aksi', 'sheet', 'data_id', 'ringkas'],
     /* v1.3.0 Integrasi: penyedia AI (kunci API di Script Properties AI_KEY_<id>, BUKAN di sini) */
@@ -167,7 +167,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     tg_mode: 'perintah',
     db_ingat: '{}',                                                                       // v2.4.0: pengingat database
     maps_url: '', resv_batas_1: '11:00', resv_batas_2: '19:00',                            // v2.3.0: titik Google Maps klinik; jam mulai terakhir reservasi online per shift
-    ai_gaya: 'sopan', ai_instruksi: '', bdh_fee_default: '40', bdh_fee_tindakan: '{}'                                                                   // v1.7.0: bot Telegram untuk non-tim: perintah | ai | campuran
+    ai_gaya: 'hangat', ai_instruksi: '', bdh_fee_default: '40', bdh_fee_tindakan: '{}'                                                                   // v1.7.0: bot Telegram untuk non-tim: perintah | ai | campuran
   };
   CC.DEFAULT_SET = DEFAULT_SET;
   /* v1.5.0: SHIFT OPERASIONAL — jadwal praktik dokter per hari boleh berisi kode shift
@@ -402,6 +402,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     if (!db().all('Metode_Bayar').length) db().insert('Metode_Bayar', CC.METODE_AWAL.map(function (m) { return Object.assign({}, m); }));
   }
 
+  /* v2.6.0: warna bawaan kategori tindakan. Data lama tidak ditulis ulang: selama Owner belum menyimpan kategori itu lagi,
+     warna bawaan lama ditampilkan sebagai warna bawaan baru. Warna pilihan Owner sendiri tidak pernah berubah. */
+  CC.WARNA_KATEGORI = { 'KAT-UMUM': ['#4E7A93', '#526878'], 'KAT-ORTHO': ['#2F5DA8', '#1D5FBF'], 'KAT-KONS': ['#3E8E6E', '#1B7A4B'], 'KAT-BEDAH': ['#D9825B', '#B3362B'], 'KAT-PERIO': ['#5FAE8F', '#0F6B78'], 'KAT-ESTETIK': ['#E9B949', '#7A4A9E'] };
+  function warnaKategori(k) { var w = CC.WARNA_KATEGORI[k.id]; return w && str(k.warna).toUpperCase() === w[0] && str(k.diubah).slice(0, 10) < '2026-12-30' ? w[1] : str(k.warna); }
   function masterRingkas() {
     var kat = db().all('Master_Kategori').filter(aktif).sort(function (a, b) { return num(a.urutan) - num(b.urutan); });
     var katMap = {}; kat.forEach(function (k) { katMap[k.id] = k; });
@@ -411,7 +415,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     if (!kInv.some(function (n) { return kecil(n) === 'obat'; })) kInv.unshift('Obat');            // v2.0.0: kategori wajib untuk modul Obat
     lainMap.metode_bayar = metodeSemua().filter(function (m) { return m.aktif; }).map(function (m) { return m.nama; });
     return {
-      kategori: kat.map(function (k) { return pilih(k, ['id', 'nama', 'warna']); }),
+      kategori: kat.map(function (k) { return { id: k.id, nama: k.nama, warna: warnaKategori(k) }; }),
       tindakan: db().all('Master_Tindakan').filter(aktif).map(function (t) { return { id: t.id, nama: t.nama, kategori_id: t.kategori_id, tarif: num(t.tarif), durasi: num(t.durasi) || 30, durasi_khusus: num(t.durasi_khusus) || 0, perlu_dp: ya(t.perlu_dp), dp: num(t.dp) }; }),
       dokter: db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; }).map(function (d) { return { id: d.id, nama: d.nama, gelar: d.gelar, spesialisasi: d.spesialisasi, foto: d.foto, warna: d.warna || '#4E7A93', durasi_slot: num(d.durasi_slot) || DURASI_BAWAAN }; }),
       lain: lainMap
@@ -497,7 +501,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
   function resvMenunggu() {
     var a = db().all('Reservasi_WA').filter(function (r) { return r.status === STATUS_RESV; }).sort(function (x, y) { return (str(x.tanggal) + str(x.jam)).localeCompare(str(y.tanggal) + str(y.jam)); });
-    return { total: a.length, items: a.slice(0, 10).map(ringkasResv) };
+    return { total: a.length, items: a.slice(0, 10).map(ringkasResv), tpl: tplResv() };
   }
   function keuDashboard(u, today, kemarin) {
     if (u.r !== 'owner') return null;                                    // v2.2.0: keuangan di Overview & Tanya AI hanya untuk Owner
@@ -647,7 +651,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   function keKasir(ctx, jadwalId, pasienId) {
     var j = jadwalId ? db().get('Jadwal', jadwalId) : null;
     if (!j || j.pasien_id !== pasienId || j.status !== 'Sedang Tindakan') return false;
-    db().update('Jadwal', j.id, { status: 'Menunggu Kasir', diubah: env().nowStr() });
+    db().update('Jadwal', j.id, { status: 'Menunggu Kasir', diubah: env().nowStr(), status_oleh: ctx.u.n });
     audit(ctx, 'STATUS', 'Jadwal', j.id, 'Sedang Tindakan → Menunggu Kasir (rekam medis disimpan)');
     return true;
   }
@@ -928,7 +932,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     return {
       id: j.id, pasien_id: j.pasien_id, pasien: x.nama || '(pasien terhapus)', no_rm: x.no_rm || '', wa: x.wa || '', alergi: x.alergi || '',
       dokter_id: j.dokter_id, dokter: namaDokter(d), dokter_foto: d.foto || '', dokter_warna: d.warna || '#4E7A93',
-      tanggal: j.tanggal, jam: j.jam, durasi: num(j.durasi) || 30, jenis: j.jenis, tindakan_id: j.tindakan_id, status: j.status, no_antrean: num(j.no_antrean), catatan: j.catatan, diubah: j.diubah || ''
+      tanggal: j.tanggal, jam: j.jam, durasi: num(j.durasi) || 30, jenis: j.jenis, tindakan_id: j.tindakan_id, status: j.status, no_antrean: num(j.no_antrean), catatan: j.catatan, diubah: j.diubah || '', oleh: j.status_oleh || ''
     };
   }
   aksi('jadwal.list', {
@@ -1031,7 +1035,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var tolak = CC.tolakLangkah(j.status, s, u.r);                    // v2.5.0: alur wajib; Selesai tetap terkunci (v1.5.0)
       if (tolak) throw galat(tolak.code, tolak.pesan);
       if (j.status === s) return { id: j.id, status: s };               // tombol tertekan dua kali: tidak ada yang berubah
-      db().update('Jadwal', j.id, { status: s, diubah: env().nowStr() });
+      db().update('Jadwal', j.id, { status: s, diubah: env().nowStr(), status_oleh: ctx.u.n });
       audit(ctx, 'STATUS', 'Jadwal', j.id, j.status + ' → ' + s);
       return { id: j.id, status: s };
     }
@@ -1059,7 +1063,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     fn: function () {
       var pakai = pemakaianMaster(), o = {};
       Object.keys(TAB_MASTER).forEach(function (t) {
-        o[t] = db().all(TAB_MASTER[t]).map(function (r) { var x = pilih(r, CC.SKEMA[TAB_MASTER[t]]); x.aktif = aktif(r); x.dipakai = dipakai(pakai, t, r); return x; });
+        o[t] = db().all(TAB_MASTER[t]).map(function (r) { var x = pilih(r, CC.SKEMA[TAB_MASTER[t]]); x.aktif = aktif(r); x.dipakai = dipakai(pakai, t, r); if (t === 'kategori') x.warna = warnaKategori(r); return x; });
       });
       o.kategori.sort(function (a, b) { return num(a.urutan) - num(b.urutan); });
       o.lain.sort(function (a, b) { return a.grup.localeCompare(b.grup) || num(a.urutan) - num(b.urutan); });
@@ -1471,17 +1475,18 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   /* v1.4.0: jadwal pasien pindah ke "Selesai" begitu tagihannya dibayar.
      v2.5.0: hanya dari "Menunggu Kasir"; tagihan yang dibayar lebih awal tidak melompati alur.
      v2.0.0: DP juga menyelesaikan kunjungan hari itu; sisanya tampil di Kasir → Menunggu pelunasan. */
-  function selesaikanJadwal(t) {
+  function selesaikanJadwal(t, oleh) {
+    oleh = str(oleh);
     var semuaT = db().all('Tagihan'), now = env().nowStr();
     var belumLunas = function (jid, pid) { return semuaT.some(function (x) { return x.id !== t.id && (jid ? x.jadwal_id === jid : x.pasien_id === pid && !x.jadwal_id) && x.status === 'Belum Bayar' && x.jenis !== 'Pelunasan'; }); };
     if (t.jadwal_id) {
       var j = db().get('Jadwal', t.jadwal_id);
-      if (j && j.status === 'Menunggu Kasir' && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now });
+      if (j && j.status === 'Menunggu Kasir' && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now, status_oleh: oleh });
       return;
     }
     // tagihan manual tanpa jadwal: selesaikan kartu "Menunggu Kasir" pasien ini hari ini yang tidak punya tagihan terbuka
     if (belumLunas('', t.pasien_id)) return;
-    menungguKasir(env().today()).forEach(function (j) { if (j.pasien_id === t.pasien_id && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now }); });
+    menungguKasir(env().today()).forEach(function (j) { if (j.pasien_id === t.pasien_id && !belumLunas(j.id)) db().update('Jadwal', j.id, { status: 'Selesai', diubah: now, status_oleh: oleh }); });
   }
   /* Notifikasi menu Kasir (dipanggil berkala oleh peramban) */
   aksi('kasir.notif', {
@@ -1533,7 +1538,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     roles: KASIR, fn: function (ctx) {
       var pakai = {}; db().all('Pembayaran').forEach(function (b) { pakai[str(b.metode)] = 1; });
       var items = metodeSemua().map(function (m) { m.dipakai = !!pakai[m.nama]; return m; });
-      return { items: items, jenis: CC.JENIS_METODE, bisa_kelola: ctx.u.r === 'owner', wa_otomatis: waOtomatisSiap(), bawaan: !db().all('Metode_Bayar').length, bank: CC.BANK, wa_kwitansi: !notifWA().aktif.bayar ? '' : waOtomatisSiap() ? 'otomatis' : 'semi' };
+      return { items: items, jenis: CC.JENIS_METODE, bisa_kelola: ctx.u.r === 'owner', wa_otomatis: waOtomatisSiap(), bawaan: !db().all('Metode_Bayar').length, bank: CC.BANK, template: { rekening: templateJenis('rekening'), qris: templateJenis('qris') }, wa_kwitansi: !notifWA().aktif.bayar ? '' : waOtomatisSiap() ? 'otomatis' : 'semi' };
     }
   });
   aksi('metode.simpan', {
@@ -1639,7 +1644,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         keterangan: metode === 'Tunai' && diterima > nominal ? 'Uang diterima Rp ' + rupiah(diterima) + ', kembali Rp ' + rupiah(diterima - nominal) : '' });
       var dibayar = num(t.dibayar) + nominal, lunas = dibayar >= num(t.total);
       db().update('Tagihan', t.id, { dibayar: dibayar, status: lunas ? 'Lunas' : 'Sebagian', diubah: env().nowStr() });
-      selesaikanJadwal(t);
+      selesaikanJadwal(t, ctx.u.n);
       if (lunas && t.jenis === 'DP Paket' && t.ref_id) { var rp = db().get('Rencana_Perawatan', t.ref_id); if (rp) db().update('Rencana_Perawatan', rp.id, { dp_lunas: 'Ya' }); }
       var px = db().get('Pasien', t.pasien_id) || {};
       audit(ctx, 'BAYAR', 'Pembayaran', b.id, (px.nama || '') + ' ' + nominal + ' ' + metode + ' ' + b.no_kwitansi);
@@ -1679,26 +1684,30 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       return { mode: oto ? 'otomatis' : 'semi', url: oto ? '' : 'https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan) };
     }
   });
-  /* v2.5.0: kirim nomor rekening ke pasien dari lembar pembayaran (metode Transfer Bank saja).
-     o: { nama, klinik, nominal, tahap: ''|'DP'|'Pelunasan', hari_ini, metode: { bank, nama, nomor, atas_nama } }. Dipakai server & peramban. */
+  /* v2.5.0: kirim nomor rekening ke pasien dari lembar pembayaran. v2.6.0: isinya template, dan QRIS statis juga bisa dikirim.
+     o: { nama, klinik, nominal, tahap: ''|'DP'|'Pelunasan', hari_ini, metode: { jenis, bank, nama, nomor, atas_nama, qr }, template, maps }. Dipakai server & peramban. */
+  CC.JENIS_KIRIM = { 'Transfer Bank': 'rekening', 'QRIS Statis': 'qris' };
   CC.pesanRekening = function (o) {
     var m = o.metode, bank = (CC.BANK.filter(function (b) { return b.k === m.bank; })[0] || {}).n || str(m.nama).replace(/^transfer\s*/i, '');
-    return 'Halo ' + str(o.nama).split(' ')[0] + ', ' + (o.tahap === 'DP' ? 'uang muka (DP) perawatan Anda' : o.tahap === 'Pelunasan' ? 'sisa pelunasan perawatan Anda' : 'total perawatan Anda' + (o.hari_ini ? ' hari ini' : '')) + ' *Rp' + rupiah(o.nominal) + '*.\n\n' +
-      'Silakan transfer ke:\n*' + (bank ? bank + ' ' : '') + str(m.nomor) + '*' + (str(m.atas_nama) ? '\na.n. *' + str(m.atas_nama) + '*' : '') + '\n\nMohon kirim bukti transfer. Terima kasih.\n' + str(o.klinik);
+    return CC.isiPesan(o.template || CC.tplBawaan(CC.JENIS_KIRIM[m.jenis] || 'rekening'), {
+      nama: str(o.nama).split(' ')[0], nama_klinik: str(o.klinik), nominal: rupiah(o.nominal), bank: bank, nomor_rekening: str(m.nomor), atas_nama: str(m.atas_nama), link_maps: str(o.maps),
+      link_qris: /^https?:/.test(str(m.qr)) ? str(m.qr) : '(tautan QRIS)', untuk: o.tahap === 'DP' ? 'uang muka (DP) perawatan Kakak' : o.tahap === 'Pelunasan' ? 'sisa pelunasan perawatan Kakak' : 'perawatan Kakak' + (o.hari_ini ? ' hari ini' : '')
+    }).trim();
   };
   aksi('kasir.rekeningWA', {
     roles: KASIR, tulis: true, fn: function (ctx, p) {
       var t = db().get('Tagihan', str(p.tagihan_id)); if (!t) throw galat('NOT_FOUND', 'Tagihan tidak ditemukan.');
       if (t.status === 'Lunas' || t.status === 'Batal') throw galat('VALIDATION', 'Tagihan sudah ' + t.status.toLowerCase() + '.');
-      var m = metodeSemua().filter(function (x) { return x.aktif && x.id === str(p.metode_id); })[0];
-      if (!m || m.jenis !== 'Transfer Bank') throw galat('VALIDATION', 'Pilih metode Transfer Bank yang aktif.');
-      if (!m.nomor) throw galat('VALIDATION', 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.');
+      var m = metodeSemua().filter(function (x) { return x.aktif && x.id === str(p.metode_id); })[0], jenis = m && CC.JENIS_KIRIM[m.jenis];
+      if (!jenis) throw galat('VALIDATION', 'Pilih metode Transfer Bank atau QRIS yang aktif.');
+      if (jenis === 'rekening' && !m.nomor) throw galat('VALIDATION', 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.');
+      if (jenis === 'qris' && !m.qr) throw galat('VALIDATION', 'Gambar QRIS belum diunggah. Owner mengunggahnya di Profil Klinik → Pembayaran.');
       var x = db().get('Pasien', t.pasien_id); if (!x) throw galat('NOT_FOUND', 'Pasien tidak ditemukan.');
       if (ya(x.optout_wa)) throw galat('VALIDATION', x.nama + ' memilih tidak menerima WhatsApp (opt-out).');
       var wa = normWA(x.wa); if (!wa) throw galat('VALIDATION', 'Nomor WhatsApp pasien belum diisi.');
       var nominal = Math.round(num(p.nominal)); if (nominal <= 0 || nominal > num(t.subtotal) - num(t.dibayar)) throw galat('VALIDATION', 'Nominal tidak sesuai tagihan.');
-      var oto = waOtomatisSiap(), pesan = CC.pesanRekening({ nama: x.nama, klinik: pengaturan().nama_klinik, nominal: nominal, tahap: ['DP', 'Pelunasan'].indexOf(str(p.tahap)) >= 0 ? str(p.tahap) : '', hari_ini: (str(t.tanggal) || str(t.dibuat).slice(0, 10)) === env().today(), metode: m });
-      db().insert('Log_WA', [{ id: id('WA'), waktu: env().nowStr(), pasien_id: x.id, jenis: 'rekening', mode: oto ? 'Otomatis' : 'Semi', status: oto ? (env().demo ? 'Terkirim (demo)' : 'Antri') : 'Dibuka di WhatsApp', tujuan: wa, pesan: pesan, ref_id: 'rek:' + t.id, oleh: ctx.u.n }]);
+      var s = pengaturan(), oto = waOtomatisSiap(), pesan = CC.pesanRekening({ nama: x.nama, klinik: s.nama_klinik, nominal: nominal, tahap: ['DP', 'Pelunasan'].indexOf(str(p.tahap)) >= 0 ? str(p.tahap) : '', hari_ini: (str(t.tanggal) || str(t.dibuat).slice(0, 10)) === env().today(), metode: m, template: templateJenis(jenis), maps: tautanMaps(s.maps_url) });
+      db().insert('Log_WA', [{ id: id('WA'), waktu: env().nowStr(), pasien_id: x.id, jenis: jenis, mode: oto ? 'Otomatis' : 'Semi', status: oto ? (env().demo ? 'Terkirim (demo)' : 'Antri') : 'Dibuka di WhatsApp', tujuan: wa, pesan: pesan, ref_id: (jenis === 'qris' ? 'qris:' : 'rek:') + t.id, oleh: ctx.u.n, lampiran: oto && jenis === 'qris' && /^https:/.test(m.qr) ? m.qr : '' }]);
       return { mode: oto ? 'otomatis' : 'semi', url: oto ? '' : 'https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan) };
     }
   });
@@ -1762,7 +1771,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * PENGINGAT WHATSAPP — PRD F7 (pola gas-notifikasi-wa-crm)
    * Semi-otomatis: tombol wa.me berisi teks. Otomatis: antrean → pemicu Fonnte.
    * ===================================================================== */
-  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', rekening: 'Nomor rekening', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi ditolak', resv_pilih: 'Minta pasien memilih jam', bebas: 'Pesan bebas' };
+  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', rekening: 'Nomor rekening', qris: 'QRIS', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi: pilih jam lain', resv_pilih: 'Minta pasien memilih jam', resv_chat: 'Chat soal reservasi', resv_bagi: 'Bagikan tautan reservasi', resv_catat: 'Reservasi lewat chat tercatat', resv_ajakan: 'Ajakan reservasi (tambahan balasan AI)', lokasi: 'Titik lokasi (tambahan balasan AI)', ai_tunggu: 'Balasan "akan dibalas staf"', tanya_klinik: 'Pasien bertanya ke klinik', uji_wa: 'Pesan tes WhatsApp', db_sepi: 'Pengingat database (Owner)', db_putus: 'Database tidak bisa dihubungi (Owner)', db_uji: 'Tes pengingat database (Owner)', bebas: 'Pesan bebas' };
   var LABEL_WA_LAMA = { cicilan_h3: 'Cicilan H-3 (lama)', cicilan_h0: 'Cicilan hari-H (lama)', tunggakan: 'Tunggakan (lama)' };   // riwayat v1.x saja
   function isiTemplate(isi, v) {
     isi = str(isi);
@@ -1816,7 +1825,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var log = db().all('Log_WA').slice(-150).reverse().map(function (l) { var x = pMap[l.pasien_id] || {}; return { id: l.id, waktu: l.waktu, pasien: x.nama || '-', jenis: LABEL_WA[l.jenis] || LABEL_WA_LAMA[l.jenis] || l.jenis, mode: l.mode, status: l.status, tujuan: l.tujuan, pesan: l.pesan, oleh: l.oleh }; });
       return {
         mode: s.mode_wa === 'otomatis' ? 'otomatis' : 'semi', token_ada: !!env().prop('FONNTE_TOKEN'), demo: !!env().demo,
-        antrean: kandidatWA(), template: db().all('Template_WA').filter(function (t) { return t.jenis !== 'kustom' && !LABEL_WA_LAMA[t.jenis]; }).map(function (t) { return { id: t.id, jenis: t.jenis, label: LABEL_WA[t.jenis] || t.jenis, isi: isiTpl(t) }; }),
+        antrean: kandidatWA(), template: daftarTemplate(),
         kustom: db().all('Template_WA').filter(function (t) { return t.jenis === 'kustom'; }).map(function (t) { return { id: t.id, nama: str(t.nama) || 'Template', isi: str(t.isi) }; }),
         ai: aiAdaWA(),
         log: log, optout: db().all('Pasien').filter(function (x) { return ya(x.optout_wa); }).map(function (x) { return { id: x.id, nama: x.nama, no_rm: x.no_rm, wa: x.wa }; }),
@@ -1850,9 +1859,13 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   });
   aksi('wa.template', {
     roles: KASIR, tulis: true, fn: function (ctx, p) {
-      var t = db().get('Template_WA', str(p.id)); if (!t) throw galat('NOT_FOUND', 'Template tidak ditemukan.');
-      var isi = str(p.isi); if (isi.length < 10) throw galat('VALIDATION', 'Isi template terlalu pendek.', { isi: 'Minimal 10 karakter' });
-      db().update('Template_WA', t.id, { isi: isi.slice(0, 1000) });
+      var t = db().get('Template_WA', str(p.id)), jb = str(p.id).replace(/^TPL-/, '');
+      if (!t && INFO_TPL[jb]) { t = db().all('Template_WA').filter(function (x) { return x.jenis === jb; })[0]; if (!t) { t = { id: 'TPL-' + jb, jenis: jb, isi: CC.tplBawaan(jb) }; db().insert('Template_WA', [t]); } }
+      if (!t) throw galat('NOT_FOUND', 'Template tidak ditemukan.');
+      var isi = str(p.isi), wajib = (INFO_TPL[t.jenis] || [])[2]; if (isi.length < 10) throw galat('VALIDATION', 'Isi template terlalu pendek.', { isi: 'Minimal 10 karakter' });
+      if (isi.length > 1000) throw galat('VALIDATION', 'Isi template maksimal 1000 karakter.', { isi: 'Maksimal 1000 karakter' });
+      if (wajib && isi.indexOf('{' + wajib + '}') < 0) throw galat('VALIDATION', 'Isian {' + wajib + '} harus ada di pesan ini, karena itu inti pesannya.', { isi: 'Tambahkan {' + wajib + '}' });
+      db().update('Template_WA', t.id, { isi: isi });
       audit(ctx, 'UBAH', 'Template_WA', t.id, t.jenis);
       return { id: t.id };
     }
@@ -1908,20 +1921,78 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * (server: Script Properties dengan allowlist). Panggilan HTTP ke Google,
    * Fonnte, penyedia AI, dan Telegram ada di backend Integrasi.gs & AI.gs.
    * ===================================================================== */
-  CC.TEMPLATE_WA_BARU = [
-    ['pelunasan', 'Halo {nama}, terima kasih atas kepercayaan Anda. Kami mengingatkan sisa pelunasan {rincian} sebesar Rp{nominal}. Pembayaran bisa dilakukan saat kunjungan berikutnya. Abaikan bila sudah lunas. – {nama_klinik}'],
-    ['jadwal_baru', 'Halo {nama}, jadwal Anda di {nama_klinik} sudah kami catat: {tanggal} pukul {jam} dengan {dokter}. Sampai jumpa!'],
-    ['bayar', 'Terima kasih {nama} telah mempercayakan perawatan gigi Anda kepada {nama_klinik}. Pembayaran Anda sudah kami terima.\n\n*KWITANSI {no_kwitansi}*\nTanggal: {tanggal}\n{rincian}\nDibayar: Rp{nominal} ({metode})\n{status_bayar}\n\nCek keaslian kwitansi: {link_kwitansi}\n\nSemoga lekas pulih dan sampai jumpa kembali.']
+  /* v2.6.0: SEMUA pesan WhatsApp punya template yang bisa diubah di aplikasi. Bahasa bawaan santai & hangat.
+     [jenis, isi]. LABEL_WA = judul, INFO_TPL = kapan dikirim + isian yang tersedia + isian wajib. */
+  CC.TEMPLATE_DASAR = [
+    ['h1', 'Halo Kak {nama} 😊 Mau ngingetin, besok {tanggal} pukul {jam} Kakak ada jadwal di {nama_klinik} sama {dokter} ya. Balas YA kalau jadi datang. Sampai ketemu!'],
+    ['kontrol', 'Halo Kak {nama}, apa kabar? 😊 Sudah waktunya kontrol rutin nih di {nama_klinik}. Balas pesan ini ya, nanti kami bantu carikan jadwal yang pas buat Kakak.']
   ];
-  CC.TEMPLATE_WA_BARU.push(                                                               // v2.2.0: kabar reservasi online
-    ['resv_ok', 'Halo {nama}, reservasi Anda di {nama_klinik} sudah *dikonfirmasi*: {tanggal} pukul {jam} dengan {dokter}. Mohon datang 10 menit lebih awal. Sampai jumpa!\n\nTitik lokasi klinik di Google Maps:\n{link_maps}'],
-    ['resv_tolak', 'Halo {nama}, mohon maaf, reservasi Anda di {nama_klinik} untuk {tanggal} pukul {jam} dengan {dokter} belum bisa kami terima. Silakan pilih jam lain di {link_reservasi} atau balas pesan ini.'],
-    ['resv_pilih', 'Halo {nama}, terima kasih sudah menghubungi {nama_klinik}. Supaya jamnya pasti, silakan pilih dokter, tanggal, dan jam yang masih tersedia di {link_reservasi}. Bila kesulitan, balas pesan ini.']);   // v2.3.0: permintaan lewat chat yang belum ada jamnya
-  var TPL_RESV_OK_LAMA = 'Halo {nama}, reservasi Anda di {nama_klinik} sudah *dikonfirmasi*: {tanggal} pukul {jam} dengan {dokter}. Mohon datang 10 menit lebih awal. Sampai jumpa!';
-  /* Isi bawaan v1.3.0 untuk "bayar" → otomatis memakai template kwitansi v1.4.0 (bila belum diubah owner) */
-  var TPL_BAYAR_LAMA = 'Terima kasih {nama}, pembayaran Rp{nominal} sudah kami terima (kwitansi {no_kwitansi}). Semoga lekas pulih. – {nama_klinik}';
-  function isiTpl(t) { return (t.jenis === 'bayar' && str(t.isi) === TPL_BAYAR_LAMA) || (t.jenis === 'resv_ok' && str(t.isi) === TPL_RESV_OK_LAMA) ? CC.TEMPLATE_WA_BARU.filter(function (x) { return x[0] === t.jenis; })[0][1] : str(t.isi); }
-  var VARIABEL_WA = ['{nama}', '{tanggal}', '{jam}', '{dokter}', '{nominal}', '{no_kwitansi}', '{metode}', '{rincian}', '{status_bayar}', '{link_kwitansi}', '{link_reservasi}', '{link_maps}', '{nama_klinik}'];
+  CC.TEMPLATE_WA_BARU = [
+    ['pelunasan', 'Halo Kak {nama} 😊 Makasih ya sudah percayakan perawatannya ke kami. Sekadar mengingatkan, masih ada sisa pelunasan {rincian} sebesar Rp{nominal}. Santai aja, bisa dibayar pas kunjungan berikutnya. Kalau sudah lunas, abaikan pesan ini ya.\n{nama_klinik}'],
+    ['jadwal_baru', 'Halo Kak {nama} 😊 Jadwal Kakak di {nama_klinik} sudah kami catat ya: {tanggal} pukul {jam} sama {dokter}. Sampai ketemu!'],
+    ['bayar', 'Makasih banyak ya Kak {nama}, sudah percayakan perawatan giginya ke {nama_klinik} 😊 Pembayarannya sudah kami terima.\n\n*KWITANSI {no_kwitansi}*\nTanggal: {tanggal}\n{rincian}\nDibayar: Rp{nominal} ({metode})\n{status_bayar}\n\nCek keaslian kwitansi: {link_kwitansi}\n\nSemoga cepat pulih dan sampai ketemu lagi ya!'],
+    ['rekening', 'Halo Kak {nama} 😊 Ini nomor rekening untuk {untuk} ya, totalnya *Rp{nominal}*:\n\n*{bank} {nomor_rekening}*\na.n. *{atas_nama}*\n\nKalau sudah transfer, kirim buktinya ke sini ya Kak. Makasih banyak 🙏\n{nama_klinik}'],
+    ['qris', 'Halo Kak {nama} 😊 Ini QRIS untuk {untuk} ya, totalnya *Rp{nominal}*. Tinggal scan pakai m-banking atau e-wallet apa saja:\n{link_qris}\n\nKalau sudah bayar, kirim buktinya ke sini ya Kak. Makasih banyak 🙏\n{nama_klinik}'],
+    ['resv_ok', 'Halo Kak {nama} 😊\nStatus reservasi: *{status}*\n\nJadwal Kakak di {nama_klinik} sudah pasti ya: {tanggal} pukul {jam} sama {dokter}. Datang 10 menit lebih awal biar santai. Sampai ketemu!\n\nTitik lokasi klinik di Google Maps:\n{link_maps}'],
+    ['resv_tolak', 'Halo Kak {nama} 🙏\nStatus reservasi: *{status}*\n\nMaaf ya, jam yang Kakak pilih di {nama_klinik} ({tanggal} pukul {jam} sama {dokter}) belum bisa kami terima. Yuk pilih jam lain di {link_reservasi}, atau balas pesan ini biar kami bantu.'],
+    ['resv_pilih', 'Halo Kak {nama} 😊 Makasih sudah menghubungi {nama_klinik}. Biar jamnya pasti, yuk pilih dokter, tanggal, dan jam yang masih kosong di {link_reservasi}. Kalau bingung, balas pesan ini aja ya.'],
+    ['resv_chat', 'Halo Kak {nama} 😊 Kami dari {nama_klinik}, mau ngobrol sebentar soal reservasi Kakak ya.'],
+    ['resv_bagi', 'Halo Kak 😊 Mau reservasi di {nama_klinik}? Gampang, tinggal pilih dokter dan jamnya di sini ya: {link_reservasi}'],
+    ['resv_catat', 'Makasih ya Kak {nama} 🙏 Permintaan reservasinya sudah kami catat:\n• Tanggal: {tanggal}\n• Keluhan: {keluhan}\n• Kontak/No. RM: {kontak}\n\nStatus: *{status}*. Nanti kami hubungi Kakak lagi untuk memastikan jam dan dokternya di jam kerja ({jam_operasional}) ya.'],
+    ['resv_ajakan', 'Biar gampang, reservasinya lewat tautan ini aja ya Kak, tinggal pilih dokter, tanggal, dan jam yang kosong:\n{link_reservasi}'],
+    ['lokasi', 'Titik lokasi klinik di Google Maps ya Kak:\n{link_maps}'],
+    ['ai_tunggu', 'Halo Kak, makasih sudah menghubungi {nama_klinik} 🙏 Pesannya sudah kami terima ya. Nanti staf kami balas di jam kerja ({jam_operasional}).'],
+    ['tanya_klinik', 'Halo {nama_klinik}, saya mau tanya soal reservasi saya {tanggal} pukul {jam} sama {dokter} ya.'],
+    ['uji_wa', '✅ Hore, WhatsApp {nama_klinik} sudah tersambung. Ini cuma pesan tes ya.'],
+    ['db_sepi', 'Halo 😊 Sudah {hari} hari belum ada data yang ditambah atau diubah di aplikasi {nama_klinik}. Paket gratis Supabase menjeda database yang sepi selama 7 hari.\n\nYuk buka aplikasi, lalu tambah atau ubah satu data, misalnya konfirmasi reservasi atau perbarui stok:\n{link_aplikasi}'],
+    ['db_putus', 'Halo, database Supabase {nama_klinik} lagi tidak bisa dihubungi. Kemungkinan proyeknya sedang dijeda.\n\n1. Buka https://supabase.com/dashboard, pilih proyek klinik, lalu tekan Resume project.\n2. Kalau mendesak, buka aplikasi, menu Integrasi, tab Database, lalu tekan Kembali ke Spreadsheet.\n\n{link_aplikasi}'],
+    ['db_uji', 'Halo 😊 Ini cuma pesan tes. Pengingat database {nama_klinik} nanti dikirim ke sini kalau datanya lama tidak diubah.']
+  ];
+  var INFO_TPL = {
+    h1: ['Sehari (atau beberapa hari) sebelum jadwal', 'nama tanggal jam dokter nama_klinik'], kontrol: ['Saat pasien waktunya kontrol rutin', 'nama nama_klinik'],
+    pelunasan: ['Untuk pasien yang sudah DP tetapi belum lunas', 'nama rincian nominal tanggal nama_klinik'], jadwal_baru: ['Saat Admin membuat jadwal (mode otomatis)', 'nama tanggal jam dokter nama_klinik'],
+    bayar: ['Setelah pembayaran diterima', 'nama no_kwitansi tanggal rincian nominal metode status_bayar link_kwitansi nama_klinik'],
+    rekening: ['Tombol Kirim rekening via WA di Kasir', 'nama nominal bank nomor_rekening atas_nama untuk nama_klinik', 'nomor_rekening'], qris: ['Tombol Kirim QRIS via WA di Kasir', 'nama nominal link_qris atas_nama untuk nama_klinik', 'link_qris'],
+    resv_ok: ['Saat reservasi dikonfirmasi. Kalimatnya juga tampil di halaman reservasi pasien', 'nama status tanggal jam dokter link_maps nama_klinik'],
+    resv_tolak: ['Saat reservasi ditolak. Kalimatnya juga tampil di halaman reservasi pasien', 'nama status tanggal jam dokter link_reservasi nama_klinik'],
+    resv_pilih: ['Untuk permintaan lewat chat yang belum ada jamnya', 'nama link_reservasi nama_klinik', 'link_reservasi'], resv_chat: ['Tombol Chat di kartu reservasi', 'nama nama_klinik'],
+    resv_bagi: ['Tombol Kirim lewat WA di menu Reservasi', 'link_reservasi nama_klinik', 'link_reservasi'], resv_catat: ['Balasan otomatis setelah reservasi lewat chat lengkap', 'nama tanggal keluhan kontak status jam_operasional nama_klinik'],
+    resv_ajakan: ['Ditambahkan di akhir balasan AI saat pasien ingin reservasi', 'link_reservasi', 'link_reservasi'], lokasi: ['Ditambahkan di akhir balasan AI saat pasien bertanya lokasi', 'link_maps', 'link_maps'],
+    ai_tunggu: ['Balasan otomatis saat AI tidak bisa menjawab', 'nama_klinik jam_operasional'], tanya_klinik: ['Teks awal tombol Chat klinik di halaman reservasi pasien', 'tanggal jam dokter nama_klinik'],
+    uji_wa: ['Pesan tes di Integrasi → WhatsApp', 'nama_klinik'], db_sepi: ['Pengingat ke Owner saat data lama tidak diubah', 'hari link_aplikasi nama_klinik'], db_putus: ['Kabar ke Owner saat database tidak bisa dihubungi', 'link_aplikasi nama_klinik'], db_uji: ['Pesan tes di Integrasi → Database', 'nama_klinik']
+  };
+  /* Isi bawaan versi sebelumnya. Baris yang masih persis sama = belum pernah diubah Owner → ditampilkan dan dikirim memakai bawaan baru.
+     Yang sudah diubah Owner tidak pernah ditimpa. */
+  var TPL_LAMA = {
+    h1: ['Halo {nama}, mengingatkan jadwal Anda di {nama_klinik} besok {tanggal} pukul {jam} dengan {dokter}. Balas YA untuk konfirmasi.'],
+    kontrol: ['Halo {nama}, sudah waktunya kontrol rutin di {nama_klinik}. Silakan balas pesan ini untuk memilih jadwal.'],
+    pelunasan: ['Halo {nama}, terima kasih atas kepercayaan Anda. Kami mengingatkan sisa pelunasan {rincian} sebesar Rp{nominal}. Pembayaran bisa dilakukan saat kunjungan berikutnya. Abaikan bila sudah lunas. – {nama_klinik}'],
+    jadwal_baru: ['Halo {nama}, jadwal Anda di {nama_klinik} sudah kami catat: {tanggal} pukul {jam} dengan {dokter}. Sampai jumpa!'],
+    bayar: ['Terima kasih {nama}, pembayaran Rp{nominal} sudah kami terima (kwitansi {no_kwitansi}). Semoga lekas pulih. – {nama_klinik}',
+      'Terima kasih {nama} telah mempercayakan perawatan gigi Anda kepada {nama_klinik}. Pembayaran Anda sudah kami terima.\n\n*KWITANSI {no_kwitansi}*\nTanggal: {tanggal}\n{rincian}\nDibayar: Rp{nominal} ({metode})\n{status_bayar}\n\nCek keaslian kwitansi: {link_kwitansi}\n\nSemoga lekas pulih dan sampai jumpa kembali.'],
+    resv_ok: ['Halo {nama}, reservasi Anda di {nama_klinik} sudah *dikonfirmasi*: {tanggal} pukul {jam} dengan {dokter}. Mohon datang 10 menit lebih awal. Sampai jumpa!',
+      'Halo {nama}, reservasi Anda di {nama_klinik} sudah *dikonfirmasi*: {tanggal} pukul {jam} dengan {dokter}. Mohon datang 10 menit lebih awal. Sampai jumpa!\n\nTitik lokasi klinik di Google Maps:\n{link_maps}'],
+    resv_tolak: ['Halo {nama}, mohon maaf, reservasi Anda di {nama_klinik} untuk {tanggal} pukul {jam} dengan {dokter} belum bisa kami terima. Silakan pilih jam lain di {link_reservasi} atau balas pesan ini.'],
+    resv_pilih: ['Halo {nama}, terima kasih sudah menghubungi {nama_klinik}. Supaya jamnya pasti, silakan pilih dokter, tanggal, dan jam yang masih tersedia di {link_reservasi}. Bila kesulitan, balas pesan ini.']
+  };
+  CC.tplBawaan = function (jenis) { var x = CC.TEMPLATE_DASAR.concat(CC.TEMPLATE_WA_BARU).filter(function (t) { return t[0] === jenis; })[0]; return x ? x[1] : ''; };
+  function isiTpl(t) { var isi = str(t.isi).replace(/\r\n/g, '\n'); return (TPL_LAMA[t.jenis] || []).indexOf(isi) >= 0 ? CC.tplBawaan(t.jenis) : isi; }
+  /* Semua template bawaan aplikasi untuk layar WhatsApp & Integrasi. belum = barisnya belum ada di database (dibuat saat pertama disimpan). */
+  function daftarTemplate() {
+    var ada = {}; db().all('Template_WA').forEach(function (t) { ada[t.jenis] = t; });
+    return Object.keys(LABEL_WA).filter(function (k) { return INFO_TPL[k]; }).map(function (k) {
+      var t = ada[k], i = INFO_TPL[k];
+      return { id: t ? t.id : 'TPL-' + k, jenis: k, label: LABEL_WA[k], isi: t ? isiTpl(t) : CC.tplBawaan(k), belum: !t, bawaan: CC.tplBawaan(k), ket: i[0], isian: i[1].split(' ').map(function (x) { return '{' + x + '}'; }) };
+    });
+  }
+  /* Isi template dengan data. Isian kosong yang barisnya hanya menerangkan isian itu (a.n. …) ikut hilang. Dipakai server & peramban. */
+  CC.isiPesan = function (isi, v) {
+    isi = str(isi); if (!str(v.atas_nama)) isi = isi.replace(/(^|\n)[^\n{}]*\{atas_nama\}[^\n{}]*(?=\n|$)/g, '');
+    return isi.replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : m; });
+  };
+  function pesanTpl(jenis, v) { var s = pengaturan(); return isiTemplate(templateJenis(jenis), Object.assign({ nama_klinik: s.nama_klinik, jam_operasional: s.jam_operasional || 'jam operasional' }, v)); }
+  CC.pesanTpl = pesanTpl;
+  var VARIABEL_WA = ['{nama}', '{nama_klinik}', '{tanggal}', '{jam}', '{dokter}', '{nominal}', '{untuk}', '{bank}', '{nomor_rekening}', '{atas_nama}', '{link_qris}', '{no_kwitansi}', '{metode}', '{rincian}', '{status_bayar}', '{link_kwitansi}', '{status}', '{keluhan}', '{kontak}', '{jam_operasional}', '{link_reservasi}', '{link_maps}', '{hari}', '{link_aplikasi}'];
   var NOTIF_AWAL = { aktif: { h1: true, kontrol: true, pelunasan: true, jadwal_baru: false, bayar: true }, hari_jadwal: 1, hari_pelunasan: 14, kirim_harian: false, jam_kirim: 8 };
   function notifWA(s) {
     var o = json((s || pengaturan()).wa_notif, {}) || {}, a = o.aktif || {}, h = { aktif: {} };
@@ -1954,8 +2025,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   }
   function templateJenis(jenis) {
     var tpl = ''; db().all('Template_WA').forEach(function (t) { if (t.jenis === jenis) tpl = isiTpl(t); });
-    if (!tpl) CC.TEMPLATE_WA_BARU.forEach(function (t) { if (t[0] === jenis) tpl = t[1]; });
-    return tpl;
+    return tpl || CC.tplBawaan(jenis);
   }
   /* v1.4.0: kwitansi + ucapan terima kasih via WhatsApp setelah pembayaran.
      Otomatis (Fonnte siap) → masuk antrean kirim. Semi → kembalikan tautan wa.me yang langsung dibuka peramban kasir. */
@@ -2130,8 +2200,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     hangat: 'Balas dengan gaya santai dan hangat seperti ngobrol dengan teman dekat: sapa "Kak", kalimat pendek dan ringan, boleh satu emoji bila pas, hindari bahasa kaku.',
     formal: 'Balas dengan gaya formal dan resmi: Bahasa Indonesia baku, sapa "Bapak/Ibu" bila jelas, tanpa emoji.'
   };
-  CC.GAYA_LABEL = { sopan: 'Sopan (bawaan)', hangat: 'Santai & hangat', formal: 'Formal' };
-  function waGaya(s) { var g = str((s || pengaturan()).ai_gaya); return CC.GAYA[g] ? g : 'sopan'; }
+  CC.GAYA_LABEL = { hangat: 'Santai & hangat (bawaan)', sopan: 'Sopan', formal: 'Formal' };
+  /* v2.6.0: bawaan = santai & hangat. 'sopan' dari pemasangan lama hanyalah nilai bawaan waktu itu, jadi ikut bawaan baru;
+     'sopan' yang disimpan Owner sejak v2.6.0 (ai_gaya_dipilih) dan 'formal' tetap dipakai. */
+  function waGaya(s) { s = s || pengaturan(); var g = str(s.ai_gaya); return !CC.GAYA[g] || (g === 'sopan' && !ya(s.ai_gaya_dipilih)) ? 'hangat' : g; }
+  CC.gayaAI = function () { return CC.GAYA[waGaya()]; };
   function instruksiTambahan(s) { return str((s || pengaturan()).ai_instruksi).trim().slice(0, 1000); }
   /** Tunggu staf 5 menit (WA, mode Campuran, di dalam jam shift). Dipanggil pemicu 5 menit; mengembalikan chat yang harus dijawab AI. */
   CC.waTungguCek = function () {
@@ -2333,7 +2406,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     roles: ['owner'], tulis: true, fn: function (ctx, p) {
       var g = str(p.gaya); if (!CC.GAYA[g]) throw galat('VALIDATION', 'Gaya bahasa tidak dikenal.');
       var ins = str(p.instruksi).trim(); if (ins.length > 1000) throw galat('VALIDATION', 'Instruksi tambahan maksimal 1000 karakter.', { instruksi: 'Maksimal 1000 karakter' });
-      setPengaturan({ ai_gaya: g, ai_instruksi: ins });
+      setPengaturan({ ai_gaya: g, ai_instruksi: ins, ai_gaya_dipilih: 'Ya' });
       audit(ctx, 'INTEGRASI', 'Pengaturan', 'ai_gaya', g + (ins ? ' + instruksi tambahan' : ''));
       return { gaya: g, instruksi: ins, label: CC.GAYA_LABEL[g] };
     }
@@ -2403,7 +2476,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         if (info && info.pesan_id && db().get('Percakapan_WA', info.pesan_id)) db().update('Percakapan_WA', info.pesan_id, { status: 'Diteruskan ke staf' });
         return { kirim: false };
       }
-      teks = 'Terima kasih sudah menghubungi ' + s.nama_klinik + ' 🙏 Pesan Kakak sudah kami terima dan akan dibalas staf pada jam kerja (' + (s.jam_operasional || 'jam operasional') + ').';
+      teks = pesanTpl('ai_tunggu', {});
       oleh = 'Sistem'; patch.fallback_terakhir = now; patch.perlu_staf = 'Ya';
     } else {
       teks = str(hasil.balas).slice(0, 1000);
@@ -2425,19 +2498,17 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
           var row = { id: id('RSV'), waktu: now, nomor: nomor, nama: d.nama, kontak: d.kontak, tanggal: d.tanggal, keluhan: d.keluhan, status: STATUS_RESV, pasien_id: '', jadwal_id: '', catatan: 'Dibuat asisten AI WhatsApp', diproses_oleh: '', diubah: now };
           db().insert('Reservasi_WA', [row]); reservasiId = row.id;
         }
-        teks = 'Terima kasih, Kak ' + d.nama.split(' ')[0] + ' 🙏 Permintaan reservasi sudah kami catat:\n' +
-          '• Tanggal: ' + tglIndo(d.tanggal) + '\n• Keluhan: ' + d.keluhan + '\n• Kontak/No. RM: ' + d.kontak + '\n\n' +
-          'Status: *' + STATUS_RESV + '*. Staf kami akan menghubungi Kakak untuk memastikan jam dan dokter pada jam kerja (' + (s.jam_operasional || 'jam operasional') + ').';
+        teks = pesanTpl('resv_catat', { nama: d.nama.split(' ')[0], tanggal: tglIndo(d.tanggal), keluhan: d.keluhan, kontak: d.kontak, status: CC.STATUS_PUBLIK.menunggu });
         d = {};
       }
       // v2.2.0: tautan reservasi pasti terkirim, walau AI lupa menuliskannya (tidak diulang bila baru saja dikirim)
       if (str(hasil.niat) === 'reservasi' && !reservasiId && teks.indexOf(CC.linkReservasi()) < 0 &&
         !db().all('Percakapan_WA').filter(function (x) { return x.nomor === nomor; }).slice(-8).some(function (x) { return x.arah === 'Keluar' && str(x.pesan).indexOf(CC.linkReservasi()) >= 0; })) {
-        teks += '\n\nReservasi lebih mudah lewat tautan ini (pilih dokter, tanggal, dan jam yang tersedia):\n' + CC.linkReservasi();
+        teks += '\n\n' + pesanTpl('resv_ajakan', { link_reservasi: CC.linkReservasi() });
       }
       // v2.3.0: ditanya lokasi → titik Google Maps pasti ikut terkirim, walau AI lupa
       var tMaps = tautanMaps(s.maps_url), tanya = info && info.pesan_id ? db().get('Percakapan_WA', info.pesan_id) : null;
-      if (tMaps && tanya && POLA_LOKASI.test(str(tanya.pesan)) && teks.indexOf(tMaps) < 0) teks += '\n\nTitik lokasi klinik di Google Maps:\n' + tMaps;
+      if (tMaps && tanya && POLA_LOKASI.test(str(tanya.pesan)) && teks.indexOf(tMaps) < 0) teks += '\n\n' + pesanTpl('lokasi', { link_maps: tMaps });
       patch.draf = Object.keys(d).length ? JSON.stringify(d) : '';
     }
     var msg = catatPesan(nomor, 'Keluar', oleh, teks, env().demo ? 'Terkirim (demo)' : 'Antri', reservasiId);
@@ -2483,12 +2554,41 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     return { nomor: k.id, kanal: kanalDari(k.id), nama: str(k.nama) || (p ? p.nama : ''), pasien: p ? { id: p.id, nama: p.nama, no_rm: p.no_rm } : null, mode: str(k.mode) || 'AI', diambil_oleh: str(k.diambil_oleh),
       belum: num(k.belum_dibaca), perlu_staf: ya(k.perlu_staf), terakhir: str(k.terakhir), pesan_terakhir: str(k.pesan_terakhir), draf: json(k.draf, null) };
   }
+  /* v2.6.0: nama dibandingkan tanpa huruf besar dan spasi berlebih */
+  function namaRapi(v) { return kecil(v).replace(/\s+/g, ' '); }
+  function jarakHuruf(a, b) {
+    var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j;
+    for (i = 1; i <= a.length; i++) { var q = [i]; for (j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+    return p[b.length];
+  }
+  /* Mirip = salah ketik sedikit, atau nama yang satu adalah bagian / singkatan dari yang lain. */
+  CC.miripNama = function (a, b) {
+    var bersih = function (x) { return kecil(x).replace(/[^a-z0-9]+/g, ' ').trim(); }; a = bersih(a); b = bersih(b); if (!a || !b) return false; if (a === b) return true;
+    if (jarakHuruf(a, b) <= Math.max(1, Math.floor(Math.min(a.length, b.length) / 5))) return true;
+    var x = a.split(' '), y = b.split(' '); if (x.length > y.length) { var t = x; x = y; y = t; } y = y.slice();
+    var utuh = 0, semua = x.every(function (k) {
+      for (var i = 0; i < y.length; i++) {
+        var sama = k === y[i] || (Math.min(k.length, y[i].length) >= 4 && jarakHuruf(k, y[i]) <= 1), singkat = k.indexOf(y[i]) === 0 || y[i].indexOf(k) === 0;
+        if (sama || singkat) { if (sama || Math.min(k.length, y[i].length) >= 3) utuh++; y.splice(i, 1); return true; }
+      }
+      return false;
+    });
+    return semua && utuh > 0;
+  };
+  /* Tanda untuk Admin/Owner: nomor beda dari data klinik, dan pasien terdaftar yang tanggal lahirnya sama dengan nama mirip. */
+  function tandaResv(o, r) {
+    var pas = str(r.pasien_id) ? db().get('Pasien', r.pasien_id) : null, isian = normWA(r.kontak) || '', data = pas ? normWA(pas.wa) || '' : '';
+    if (r.tipe_pasien === 'Lama' && isian && data && isian !== data) o.wa_beda = data;
+    if (r.tipe_pasien === 'Lama' && !str(r.kontak)) o.wa_dari_data = true;
+    if (!pas && r.status === STATUS_RESV && str(r.tgl_lahir)) o.mirip = db().all('Pasien').filter(function (x) { return str(x.tgl_lahir) === str(r.tgl_lahir) && CC.miripNama(x.nama, r.nama); }).slice(0, 3).map(function (x) { return pilih(x, ['id', 'nama', 'no_rm']); });
+  }
+  function tplResv() { return { chat: templateJenis('resv_chat'), bagi: templateJenis('resv_bagi') }; }
   function ringkasResv(r) {
     var o = pilih(r, CC.SKEMA.Reservasi_WA);
     if (!str(r.jam)) return o;
     var d = db().get('Dokter', r.dokter_id), t = str(r.tindakan_id) ? db().get('Master_Tindakan', r.tindakan_id) : null;
     o.online = true; o.dokter = namaDokter(d); o.keperluan = t ? t.nama : str(r.jenis); o.ada_nik = !!str(r.nik); o.durasi = num(r.durasi);
-    delete o.kunci; delete o.nik; delete o.diberitahu;
+    delete o.kunci; delete o.nik; delete o.diberitahu; tandaResv(o, r);
     return o;
   }
   aksi('inbox.notif', {
@@ -2503,7 +2603,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var proses = bolehPeran(ctx.u, KASIR), a = db().all('Reservasi_WA').filter(function (r) { return ctx.u.r !== 'dokter' || r.dokter_id === ctx.u.f; });
       var tunggu = a.filter(function (r) { return r.status === STATUS_RESV; }).sort(function (x, y) { return (str(x.tanggal) + str(x.jam)).localeCompare(str(y.tanggal) + str(y.jam)); });
       var lain = a.filter(function (r) { return r.status !== STATUS_RESV; }).slice(-150).reverse();
-      return { items: tunggu.concat(lain).map(ringkasResv), menunggu: tunggu.length, bisa_proses: proses };
+      return { items: tunggu.concat(lain).map(ringkasResv), menunggu: tunggu.length, bisa_proses: proses, tpl: tplResv() };
     }
   });
   aksi('inbox.list', {
@@ -2511,7 +2611,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var s = pengaturan(), pMap = petaPasien();
       var kontak = db().all('Kontak_WA').map(function (k) { return ringkasKontak(k, pMap); }).sort(function (a, b) { return b.terakhir.localeCompare(a.terakhir); }).slice(0, 300);
       var resv = db().all('Reservasi_WA').slice(-200).reverse().map(ringkasResv).sort(function (a, b) { return (a.status === STATUS_RESV ? 0 : 1) - (b.status === STATUS_RESV ? 0 : 1); });
-      return { kontak: kontak, reservasi: resv, status: { ai_aktif: waMode(s) !== 'notifikasi', wa_mode: waMode(s), ai_siap: aiWaSiap(), token_ada: !!env().prop('FONNTE_TOKEN'), webhook: !!env().prop('FONNTE_WEBHOOK_SECRET'), tg_mode: tgMode(s), shift: CC.statusShift(s), demo: !!env().demo } };
+      return { kontak: kontak, reservasi: resv, tpl: tplResv(), status: { ai_aktif: waMode(s) !== 'notifikasi', wa_mode: waMode(s), ai_siap: aiWaSiap(), token_ada: !!env().prop('FONNTE_TOKEN'), webhook: !!env().prop('FONNTE_WEBHOOK_SECRET'), tg_mode: tgMode(s), shift: CC.statusShift(s), demo: !!env().demo } };
     }
   });
   aksi('inbox.chat', {
@@ -2521,7 +2621,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var pesan = db().all('Percakapan_WA').filter(function (x) { return x.nomor === nomor; }).slice(-200).map(function (x) { return pilih(x, ['id', 'waktu', 'arah', 'oleh', 'pesan', 'status', 'ref_id']); });
       var resv = db().all('Reservasi_WA').filter(function (r) { return r.nomor === nomor; }).reverse().map(ringkasResv);
       var kk = ringkasKontak(k, petaPasien()); kk.belum = 0;
-      return { kontak: kk, pesan: pesan, reservasi: resv, cocok: cocokPasienWA(nomor, resv[0] || json(k.draf, {}) || {}) };
+      return { kontak: kk, pesan: pesan, reservasi: resv, tpl: tplResv(), cocok: cocokPasienWA(nomor, resv[0] || json(k.draf, {}) || {}) };
     }
   });
   /* Balasan staf. Di server, aksi ini dibungkus Integrasi.gs agar pesan langsung dikirim lewat Fonnte. */
@@ -2630,7 +2730,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var k = klinikPublik(pengaturan()), sj = shiftJam(), boleh = batasResv(sj);
       return {
         klinik: pilih(k, ['nama', 'tagline', 'logo', 'alamat', 'maps', 'telepon', 'jam']), hari_ini: env().today(), hari_maks: RESV.HARI_MAKS,
-        jenis: jenisResv(),
+        jenis: jenisResv(), tanya: templateJenis('tanya_klinik'),
         kategori: [],                                                                        // v2.3.0: pilihan perawatan tertentu dihapus; dikirim kosong agar halaman v2.2.0 yang masih terbuka tidak galat
         dokter: db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; }).map(function (d) {
           var jp = json(d.jadwal_praktik, {});
@@ -2650,32 +2750,42 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       return { dokter_id: dok.id, durasi: durasi, hari: hari };
     }
   });
-  function pasienResv(wa, tgl) { return db().all('Pasien').filter(function (x) { return str(x.tgl_lahir) === tgl && normWA(x.wa) === wa; }); }
-  function batasiCoba(wa) {
-    var ks = ['resvcek_' + wa, 'resvcek_semua'], maks = [RESV.COBA_CEK, 150];
+  /* v2.6.0: pasien lama dicocokkan HANYA dengan nama lengkap + tanggal lahir. Nomor WhatsApp hanya tujuan kabar. */
+  function pasienResv(nama, tgl) { var n = namaRapi(nama); return !n ? [] : db().all('Pasien').filter(function (x) { return str(x.tgl_lahir) === tgl && namaRapi(x.nama) === n; }); }
+  function batasiCoba(nama) {
+    var ks = ['resvcek_' + namaRapi(nama).slice(0, 80), 'resvcek_semua'], maks = [RESV.COBA_CEK, 150];
     ks.forEach(function (k, i) {
       var n = num(env().cacheGet(k)); if (n >= maks[i]) throw galat('TERLALU_SERING', 'Terlalu banyak percobaan. Silakan coba lagi 15 menit lagi atau hubungi klinik lewat WhatsApp.');
       env().cachePut(k, String(n + 1), 900);
     });
   }
-  function identitasLama(p, f) {
-    var wa = normWA(p.wa); if (!wa) f.wa = 'Nomor WhatsApp belum benar, contoh 081234567890';
+  function identitas(p, f, lama) {
+    var wa = normWA(p.wa); if (wa === null || (!wa && !lama)) f.wa = 'Nomor WhatsApp belum benar, contoh 081234567890';
+    var nama = str(p.nama).replace(/\s+/g, ' ').slice(0, 80); if (nama.length < 2) f.nama = lama ? 'Tulis nama lengkap Anda' : 'Nama wajib diisi';
     var tgl = str(p.tgl_lahir); if (!validTanggal(tgl) || tgl > env().today() || tgl < '1900-01-01') f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun lahir';
-    return { wa: wa, tgl: tgl };
+    return { wa: wa || '', tgl: tgl, nama: nama };
   }
   var PESAN_TAK_COCOK = 'Data Anda belum ada di sistem kami. Silakan lanjutkan sebagai Pasien Baru.';
-  /* Hanya menjawab cocok / tidak. Nama dan data lain tidak pernah dikirim. */
+  /* Hanya menjawab cocok / tidak. Data pasien tidak pernah dikirim. */
   aksi('resv.cekPasien', {
     publik: true, fn: function (ctx, p) {
-      var f = {}, d = identitasLama(p, f); if (Object.keys(f).length) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
-      batasiCoba(d.wa);
-      return { cocok: pasienResv(d.wa, d.tgl).length > 0 };
+      var f = {}, d = identitas(p, f, true); if (Object.keys(f).length) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+      batasiCoba(d.nama);
+      return { cocok: pasienResv(d.nama, d.tgl).length > 0 };
     }
   });
+  /* v2.6.0: satu sumber nama status. Dipakai halaman reservasi DAN isian {status} di pesan WhatsApp, jadi selalu sama. */
+  CC.STATUS_PUBLIK = { menunggu: 'Menunggu konfirmasi', dikonfirmasi: 'Dikonfirmasi', ditolak: 'Pilih jam lain', batal: 'Dibatalkan' };
+  function varResv(r, nama, p) {
+    return { nama: str(nama).split(' ')[0], nama_klinik: pengaturan().nama_klinik, tanggal: tglIndo(r.tanggal), jam: r.jam, dokter: r.dokter_id ? namaDokter(db().get('Dokter', r.dokter_id)) : '', link_reservasi: CC.linkReservasi(p ? urlAplikasi(p) : '') };
+  }
   function statusPublik(r) {
     var s = r.status === STATUS_RESV ? 'menunggu' : r.status === 'Ditolak' ? 'ditolak' : 'dikonfirmasi', j = s === 'dikonfirmasi' ? db().get('Jadwal', r.jadwal_id) : null;
     if (j && j.status === 'Batal') s = 'batal';
-    return { id: r.id, status: s, tanggal: j ? j.tanggal : r.tanggal, jam: j ? j.jam : r.jam, dokter: namaDokter(db().get('Dokter', j ? j.dokter_id : r.dokter_id)) };
+    var kini = j ? { tanggal: j.tanggal, jam: j.jam, dokter_id: j.dokter_id } : r, tpl = { dikonfirmasi: 'resv_ok', ditolak: 'resv_tolak' }[s];
+    return { id: r.id, status: s, label: CC.STATUS_PUBLIK[s], tanggal: kini.tanggal, jam: kini.jam, dokter: namaDokter(db().get('Dokter', kini.dokter_id)),
+      pesan: tpl ? isiTemplate(templateJenis(tpl), Object.assign(varResv(kini, r.nama), { status: CC.STATUS_PUBLIK[s] })) : '',      // kalimat yang sama dengan pesan WhatsApp-nya
+      kabar: str(r.kontak) || r.tipe_pasien !== 'Lama' ? 'isian' : str(r.nomor) ? 'data' : 'tidak_ada' };
   }
   aksi('resv.kirim', {
     publik: true, tulis: true, fn: function (ctx, p) {
@@ -2684,10 +2794,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       if (!/^[A-Za-z0-9-]{16,60}$/.test(kunci)) throw galat('VALIDATION', 'Halaman perlu dimuat ulang. Silakan buka tautan reservasi sekali lagi.');
       var semua = db().all('Reservasi_WA'), ulang = semua.filter(function (r) { return str(r.kunci) === kunci; })[0];
       if (ulang) return statusPublik(ulang);                                                                  // kiriman ulang (sinyal putus) tidak menjadi dobel
-      var lama = d.tipe === 'lama', id0 = identitasLama(d, f), wa = id0.wa, nama = str(d.nama).replace(/\s+/g, ' ').slice(0, 80), pas = null;
+      var lama = d.tipe === 'lama', id0 = identitas(d, f, lama), wa = id0.wa, nama = id0.nama, pas = null, nomor = wa;
       var nik = str(d.nik).replace(/\D/g, ''), alergi = str(d.alergi).slice(0, 300), alamat = str(d.alamat).slice(0, 300), keluhan = str(d.keluhan).slice(0, 500);
       if (!lama) {
-        if (nama.length < 2) f.nama = 'Nama wajib diisi';
         if (['L', 'P'].indexOf(d.jk) < 0) f.jk = 'Pilih jenis kelamin';
         if (alamat.length < 5) f.alamat = 'Alamat wajib diisi';
         if (!alergi) f.alergi = 'Pilih "Tidak ada" atau tuliskan';
@@ -2696,10 +2805,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       }
       if (Object.keys(f).length) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
       if (lama) {
-        batasiCoba(wa);
-        var c = pasienResv(wa, id0.tgl); if (!c.length) throw galat('TIDAK_COCOK', PESAN_TAK_COCOK);
-        if (c.length === 1) pas = c[0];
-        nama = c.map(function (x) { return x.nama; }).join(' / ').slice(0, 80);
+        batasiCoba(nama);
+        var c = pasienResv(nama, id0.tgl); if (!c.length) throw galat('TIDAK_COCOK', PESAN_TAK_COCOK);
+        if (c.length === 1) { pas = c[0]; nama = pas.nama; }                                 // data kembar: Admin yang memilih saat konfirmasi
+        if (!nomor && pas) nomor = normWA(pas.wa) || '';                                     // WA dikosongkan → kabar ke nomor di data klinik
       }
       var dok = dokterResv(d.dokter_id), t = tindakanResv(d.tindakan_id), jenis = t ? 'Tindakan' : str(d.jenis).replace(/\s+/g, ' ');
       if (!t) {                                                                             // v2.3.0: pasien boleh menulis keperluannya sendiri
@@ -2709,13 +2818,13 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var tgl = str(d.tanggal), jam = str(d.jam), durasi = durasiSlot(dok, t && t.id, '');
       if (!validTanggal(tgl) || tgl < today || tgl > tambahHari(today, RESV.HARI_MAKS - 1) || !validJam(jam)) throw galat('SLOT_PENUH', 'Tanggal atau jam tidak tersedia. Silakan pilih jam lain.', { jam: 'Pilih jam lain' });
       // batas wajar per nomor & keseluruhan (mencegah slot dihabiskan orang iseng)
-      var punya = semua.filter(function (r) { return str(r.jam) && r.nomor === wa; });
-      if (punya.filter(function (r) { return r.status === STATUS_RESV && r.tanggal >= today; }).length >= RESV.AKTIF_PER_NOMOR) throw galat('BATAS', 'Nomor ini sudah punya ' + RESV.AKTIF_PER_NOMOR + ' reservasi yang menunggu konfirmasi. Mohon tunggu kabar dari klinik.');
+      var punya = semua.filter(function (r) { return str(r.jam) && ((nomor && r.nomor === nomor) || (lama && str(r.tgl_lahir) === id0.tgl && samaNama(r.nama, nama))); });
+      if (punya.filter(function (r) { return r.status === STATUS_RESV && r.tanggal >= today; }).length >= RESV.AKTIF_PER_NOMOR) throw galat('BATAS', 'Sudah ada ' + RESV.AKTIF_PER_NOMOR + ' reservasi Anda yang menunggu konfirmasi. Tunggu kabar dari klinik dulu ya.');
       if (punya.filter(function (r) { return str(r.waktu).slice(0, 10) === today; }).length >= RESV.PER_NOMOR_HARI) throw galat('BATAS', 'Batas reservasi hari ini untuk nomor ini sudah tercapai. Silakan hubungi klinik lewat WhatsApp.');
       var jamIni = now.slice(0, 13); if (semua.filter(function (r) { return str(r.jam) && str(r.waktu).slice(0, 13) === jamIni; }).length >= RESV.PER_JAM) throw galat('BATAS', 'Reservasi sedang sangat ramai. Silakan coba sebentar lagi atau hubungi klinik lewat WhatsApp.');
       var slot = slotHari(dok, tgl, durasi, terisiDokter(dok.id, tgl, tgl)[tgl] || [], shiftJam(), RESV.JEDA_KIRIM).filter(function (x) { return x.jam === jam; })[0];
       if (!slot || !slot.buka) throw galat('SLOT_PENUH', 'Maaf, jam ' + jam + ' baru saja terisi. Silakan pilih jam lain. Data Anda tidak perlu diisi ulang.', { jam: 'Pilih jam lain' });
-      var row = { id: id('RSV'), waktu: now, nomor: wa, nama: nama, kontak: wa, tanggal: tgl, keluhan: keluhan, status: STATUS_RESV, pasien_id: pas ? pas.id : '', jadwal_id: '', catatan: '', diproses_oleh: '', diubah: now,
+      var row = { id: id('RSV'), waktu: now, nomor: nomor, nama: nama, kontak: wa, tanggal: tgl, keluhan: keluhan, status: STATUS_RESV, pasien_id: pas ? pas.id : '', jadwal_id: '', catatan: '', diproses_oleh: '', diubah: now,
         sumber: 'Online', jam: jam, durasi: durasi, dokter_id: dok.id, tindakan_id: t ? t.id : '', jenis: jenis, tipe_pasien: lama ? 'Lama' : 'Baru', tgl_lahir: id0.tgl, jk: lama ? '' : d.jk, alamat: lama ? '' : alamat, alergi: lama ? '' : alergi, nik: lama ? '' : nik, kunci: kunci, diberitahu: '' };
       db().insert('Reservasi_WA', [row]);
       audit(ctx, 'RESERVASI', 'Reservasi_WA', row.id, 'Online ' + tgl + ' ' + jam + ' ' + namaDokter(dok));
@@ -2741,10 +2850,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
      Status "Mengirim" yang tertinggal (eksekusi terputus) diambil alih pemicu antrean.
      mode: otomatis = dikirim sistem; semi = belum ada Fonnte / pasien menolak pesan otomatis, Admin menekan tautan wa.me. */
   function kabariResv(ctx, r, jenis, pas, p) {
-    var tg = kanalDari(r.nomor) === 'telegram', wa = tg ? normWA(r.kontak) || '' : normWA(r.nomor) || '';
-    var v = { nama: str(pas ? pas.nama : r.nama).split(' ')[0], nama_klinik: pengaturan().nama_klinik, tanggal: tglIndo(r.tanggal), jam: r.jam, dokter: r.dokter_id ? namaDokter(db().get('Dokter', r.dokter_id)) : '', link_reservasi: CC.linkReservasi(urlAplikasi(p)) };
+    var tg = kanalDari(r.nomor) === 'telegram', wa = tg ? normWA(r.kontak) || '' : normWA(r.nomor) || (pas && normWA(pas.wa)) || '';
+    var v = Object.assign(varResv(r, pas ? pas.nama : r.nama, p), { status: CC.STATUS_PUBLIK[jenis === 'resv_ok' ? 'dikonfirmasi' : 'ditolak'] });
     var teks = isiTemplate(templateJenis(jenis), v).slice(0, 1500), o = { mode: 'semi', url: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(teks) : '' };
     var siap = !!env().demo || !!env().prop(tg ? 'TELEGRAM_BOT_TOKEN' : 'FONNTE_TOKEN');
+    if (!tg && !wa) { o.alasan = 'tanpa_nomor'; return o; }                                    // v2.6.0: pasien melihat statusnya di halaman reservasi
     if (pas && ya(pas.optout_wa)) { o.alasan = 'optout'; return o; }
     if (!siap || (!tg && !wa)) { o.alasan = 'belum_siap'; return o; }
     var log = { id: id('WA'), waktu: env().nowStr(), pasien_id: pas ? pas.id : '', jenis: jenis, mode: 'Otomatis', status: env().demo ? 'Terkirim (demo)' : 'Mengirim', tujuan: tg ? r.nomor : wa, pesan: teks, ref_id: jenis + ':' + r.id, oleh: ctx.u.n };
@@ -2771,8 +2881,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     return db().all('Pasien').map(function (x) {
       var nik = !!str(r.nik) && str(x.nik) === str(r.nik), hp = !!wa && normWA(x.wa) === wa, nama = samaNama(x.nama, r.nama), lahir = !!str(r.tgl_lahir) && str(x.tgl_lahir) === str(r.tgl_lahir);
       var noRm = !!rm && num(str(x.no_rm).replace(/\D/g, '')) === rm, bedaLahir = str(r.tgl_lahir) && str(x.tgl_lahir) && !lahir;
-      if (!(nik || noRm || (hp && (nama || lahir || !str(r.jam))))) return null;
-      return { x: x, pasti: (nik && (nama || lahir)) || (noRm && nama) || (hp && nama && !bedaLahir) };
+      if (!(nik || noRm || (hp && (nama || lahir || !str(r.jam))) || (lahir && CC.miripNama(x.nama, r.nama)))) return null;
+      return { x: x, pasti: (nik && (nama || lahir)) || (noRm && nama) || (hp && nama && !bedaLahir) || (r.tipe_pasien === 'Lama' && lahir && namaRapi(x.nama) === namaRapi(r.nama)) };
     }).filter(Boolean);
   }
   /* Data kosong pada pasien lama dilengkapi dari isian pasien sendiri; yang sudah terisi tidak pernah ditimpa. */
@@ -2881,9 +2991,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
   aksi('integrasi.status', {
     roles: ['owner'], fn: function () {
-      var s = pengaturan(), e = env(), tpl = {};
-      db().all('Template_WA').forEach(function (t) { tpl[t.jenis] = t; });
-      CC.TEMPLATE_WA_BARU.forEach(function (t) { if (!tpl[t[0]]) tpl[t[0]] = { id: 'TPL-' + t[0], jenis: t[0], isi: t[1], belum: true }; });
+      var s = pengaturan(), e = env();
       var akun = db().all('Pengguna').map(function (a) { return { id: a.id, nama: a.nama, peran: a.peran, label_peran: LABEL_PERAN[a.peran] || a.peran, username: a.username, email: str(a.email), aktif: aktif(a) }; });
       var nm = {}; akun.forEach(function (a) { nm[a.id] = a; });
       var ai = db().all('Pengaturan_AI');
@@ -2892,7 +3000,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         google: { client_id: e.prop('GOOGLE_CLIENT_ID'), akun: akun, terdaftar: akun.filter(function (a) { return a.email && a.aktif; }).length },
         wa: {
           mode: s.mode_wa === 'otomatis' ? 'otomatis' : 'semi', token_ada: !!e.prop('FONNTE_TOKEN'), token_samar: e.samarkan(e.prop('FONNTE_TOKEN')), notif: notifWA(s),
-          template: Object.keys(LABEL_WA).filter(function (k) { return tpl[k]; }).map(function (k) { return { id: tpl[k].id, jenis: k, label: LABEL_WA[k], isi: isiTpl(tpl[k]), belum: !!tpl[k].belum }; }),
+          template: daftarTemplate(),
           variabel: VARIABEL_WA,
           ai: statusWaAi()                                                               // v1.6.0
         },
@@ -2983,10 +3091,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   };
   CC.hariSejak = function (waktu) { return waktu ? Math.floor((new Date(env().nowStr().replace(' ', 'T') + 'Z') - new Date(str(waktu).replace(' ', 'T') + 'Z')) / 864e5) : 0; };
   CC.teksIngatDb = function (o) {
-    var s = pengaturan(), app = (str(s.app_url) || CC.URL_APP_BAWAAN).split('#')[0], nama = s.nama_klinik;
-    if (o.uji) return { judul: 'Tes pengingat database ' + nama, isi: 'Ini pesan tes. Pengingat database ' + nama + ' akan dikirim ke sini bila data lama tidak diubah.' };
-    if (o.putus) return { judul: 'Database ' + nama + ' tidak bisa dihubungi', isi: 'Database Supabase ' + nama + ' tidak bisa dihubungi. Kemungkinan proyeknya sedang dijeda.\n\n1. Buka https://supabase.com/dashboard, pilih proyek klinik, lalu tekan Resume project.\n2. Bila mendesak, buka aplikasi, menu Integrasi, tab Database, lalu tekan Kembali ke Spreadsheet.\n\n' + app + (o.cermin ? '\nSalinan terakhir di Spreadsheet: ' + o.cermin : '') };
-    return { judul: 'Ubah satu data di aplikasi ' + nama + ' hari ini', isi: 'Sudah ' + o.hari + ' hari tidak ada data yang ditambah atau diubah di aplikasi ' + nama + '. Paket gratis Supabase menjeda database yang sepi selama 7 hari.\n\nBuka aplikasi, lalu tambah atau ubah satu data, misalnya konfirmasi reservasi atau perbarui stok:\n' + app };
+    var s = pengaturan(), nama = s.nama_klinik, v = { link_aplikasi: (str(s.app_url) || CC.URL_APP_BAWAAN).split('#')[0], hari: o.hari };   // v2.6.0: isinya template
+    if (o.uji) return { judul: 'Tes pengingat database ' + nama, isi: pesanTpl('db_uji', v) };
+    if (o.putus) return { judul: 'Database ' + nama + ' tidak bisa dihubungi', isi: pesanTpl('db_putus', v) + (o.cermin ? '\nSalinan terakhir di Spreadsheet: ' + o.cermin : '') };
+    return { judul: 'Ubah satu data di aplikasi ' + nama + ' hari ini', isi: pesanTpl('db_sepi', v) };
   };
   aksi('db.ingat', {
     roles: ['owner'], tulis: true, fn: function (ctx, p) {
@@ -3038,11 +3146,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     { j: 'Pasien & rekam medis', k: 'pasien rekam medis rm odontogram diagnosa objektif keluhan riwayat lama scan alergi no rm',
       t: 'Daftar pasien baru di menu Pasien (Owner/Admin/Dokter). No. RM dibuat otomatis; pasien lama bisa punya No. RM lama. Rekam medis baru (dokter): Keluhan, Odontogram FDI, Objektif, Diagnosa, tindakan dengan biaya bawaan master tarif (boleh disesuaikan per kunjungan) → otomatis jadi tagihan Kasir dan memotong stok bahan. Di formulir yang sama dokter bisa menulis Resep obat pasca tindakan (nama obat, jumlah, aturan pakai); obat dari stok klinik memotong stok dan masuk tagihan, obat "tebus di luar" hanya tercetak di resep. Riwayat Lama untuk menyalin catatan/scan kartu lama. Tombol "Isi dengan AI" mengisi formulir dari catatan/dikte/foto bila penyedia AI aktif; selalu periksa sebelum Simpan.' },
     { j: 'Kasir, kwitansi, DP & pelunasan', k: 'kasir tagihan bayar pembayaran kwitansi diskon dp uang muka pelunasan lunas metode bayar transfer qris bank cetak print pdf struk cicilan',
-      t: 'Kasir (Owner/Admin): pasien Menunggu Kasir tampil dengan angka merah di menu. Klik Bayar → satu layar berisi rincian, diskon, metode, dan uang diterima (kembalian dihitung otomatis) → Terima Pembayaran. Bila metode Transfer dipilih, ada tombol Kirim rekening via WA (nomor dari Profil Klinik → Pembayaran). Kwitansi langsung tampil dan bisa Dicetak (A5 atau struk 80/58 mm), Diunduh sebagai PDF, atau Dikirim lewat WhatsApp. Kwitansi lama bisa dibuka lagi dari Kasir → Lunas. DP hanya untuk perawatan yang ditandai "Perlu DP" oleh Owner di Master Data; setelah DP, kunjungan selesai dan sisanya tampil di Kasir → Menunggu pelunasan. Aplikasi tidak memakai cicilan. Kwitansi ber-QR bisa dicek keasliannya di #/cek-kwitansi. Metode bayar & logo bank diatur di Profil Klinik → Pembayaran.' },
+      t: 'Kasir (Owner/Admin): pasien Menunggu Kasir tampil dengan angka merah di menu. Klik Bayar → satu layar berisi rincian, diskon, metode, dan uang diterima (kembalian dihitung otomatis) → Terima Pembayaran. Bila metode Transfer dipilih, ada tombol Kirim rekening via WA; bila QRIS dipilih, ada tombol Kirim QRIS via WA (nomor dan gambar dari Profil Klinik → Pembayaran, isi pesannya di WhatsApp → Pengingat & Template). Kwitansi langsung tampil dan bisa Dicetak (A5 atau struk 80/58 mm), Diunduh sebagai PDF, atau Dikirim lewat WhatsApp. Kwitansi lama bisa dibuka lagi dari Kasir → Lunas. DP hanya untuk perawatan yang ditandai "Perlu DP" oleh Owner di Master Data; setelah DP, kunjungan selesai dan sisanya tampil di Kasir → Menunggu pelunasan. Aplikasi tidak memakai cicilan. Kwitansi ber-QR bisa dicek keasliannya di #/cek-kwitansi. Metode bayar & logo bank diatur di Profil Klinik → Pembayaran.' },
     { j: 'Reservasi online', k: 'reservasi online landing page link tautan booking slot tersedia penuh konfirmasi tolak durasi pasien baru lama',
-      t: 'Kirim tautan reservasi ke pasien (menu Reservasi → Salin tautan, atau tombol Kirim tautan di percakapan). Pasien Baru mengisi data diri; Pasien Lama cukup nomor WhatsApp dan tanggal lahir. Pasien memilih keperluan, dokter, tanggal, dan jam bertanda Tersedia. Slot langsung ditahan dengan status Menunggu konfirmasi; Admin menekan Konfirmasi (jadwal dan data pasien baru dibuat otomatis) atau Tolak (slot terbuka lagi). Durasi slot bawaan diatur Owner di Tim Klinik → Ubah dokter; durasi khusus per tindakan di Master Data → Perawatan & Tarif.' },
+      t: 'Kirim tautan reservasi ke pasien (menu Reservasi → Salin tautan, atau tombol Kirim tautan di percakapan). Pasien Baru mengisi data diri; Pasien Lama cukup nama lengkap dan tanggal lahir yang sama dengan data klinik; nomor WhatsApp boleh kosong. Bila tidak cocok, pasien dialihkan ke Pasien Baru. Admin melihat tanda bila nomornya beda dari data klinik, atau bila tanggal lahir sama dan namanya mirip pasien terdaftar. Status dan kalimat di halaman reservasi sama dengan pesan WhatsApp-nya. Pasien memilih keperluan, dokter, tanggal, dan jam bertanda Tersedia. Slot langsung ditahan dengan status Menunggu konfirmasi; Admin menekan Konfirmasi (jadwal dan data pasien baru dibuat otomatis) atau Tolak (slot terbuka lagi). Durasi slot bawaan diatur Owner di Tim Klinik → Ubah dokter; durasi khusus per tindakan di Master Data → Perawatan & Tarif.' },
     { j: 'WhatsApp', k: 'whatsapp wa fonnte pengingat template blast semi otomatis notifikasi',
-      t: 'Mode semi-otomatis (bawaan) membuka wa.me berisi pesan; mode otomatis mengirim lewat Fonnte (token di Integrasi → WhatsApp). Pengingat jadwal H-1..H-3, kontrol, pelunasan DP, konfirmasi jadwal baru, terima kasih + kwitansi. Template bisa diubah, ditambah, atau dibuat dengan AI di menu WhatsApp → Template. Kirim harian otomatis berjalan lewat pemicu pemicuHangat (jalankan pasangPemicu sekali).' },
+      t: 'Mode semi-otomatis (bawaan) membuka wa.me berisi pesan; mode otomatis mengirim lewat Fonnte (token di Integrasi → WhatsApp). Pengingat jadwal H-1..H-3, kontrol, pelunasan DP, konfirmasi jadwal baru, terima kasih + kwitansi. Semua pesan WhatsApp punya template yang bisa diubah di menu WhatsApp → Template (juga di Integrasi → WhatsApp), termasuk rekening, QRIS, dan kabar reservasi; template sendiri bisa ditambah atau dibuat dengan AI. Kirim harian otomatis berjalan lewat pemicu pemicuHangat (jalankan pasangPemicu sekali).' },
     { j: 'Obat, resep & stok', k: 'obat resep apotek farmasi aturan pakai serahkan inventaris stok barang bahan kedaluwarsa laporan keuangan pengeluaran pemasukan',
       t: 'Menu Obat & Stok punya tab Obat, Bahan & Alat, Resep, dan Riwayat. Obat menyimpan harga jual dan aturan pakai bawaan. Resep dari dokter muncul di tab Resep dengan status Disiapkan → Diserahkan dan bisa dicetak. Stok masuk/keluar, stok minimum, peringatan kedaluwarsa (ambang hari di Profil Klinik → Pengaturan). Bahan terpotong otomatis dari tindakan rekam medis. Laporan (Owner): pemasukan, pengeluaran, kunjungan, tindakan, ekspor.' },
     { j: 'Integrasi & AI', k: 'integrasi google login ai gemini groq openrouter mistral telegram bot kunci api token',
@@ -3079,7 +3187,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     var obrolan = (riwayat || []).slice(-8).map(function (m) { return (m.r === 'a' ? 'Asisten: ' : 'Operator: ') + str(m.t).slice(0, 1500); }).join('\n');
     return 'Anda "Asisten Mille", asisten internal aplikasi Mille Dental Care Management System (MDCMS) v' + CC.VERSI + ' untuk operator klinik gigi.\n' +
       'Tugas: membantu soal cara memakai aplikasi, database, masalah teknis/pemasangan, dan operasional klinik sehari-hari.\n' +
-      'ATURAN: Jawab dalam Bahasa Indonesia yang ramah, ringkas, dan praktis (langkah bernomor bila berupa cara). Pakai hanya fakta dari PENGETAHUAN, DATA HARI INI' + (data ? ', dan data yang Anda baca' : '') + ' di bawah; bila tidak tahu, katakan terus terang dan sarankan bertanya ke Owner. ' +
+      'ATURAN: Jawab dalam Bahasa Indonesia yang santai dan hangat seperti rekan kerja yang akrab, tetap ringkas dan praktis (langkah bernomor bila berupa cara). Pakai hanya fakta dari PENGETAHUAN, DATA HARI INI' + (data ? ', dan data yang Anda baca' : '') + ' di bawah; bila tidak tahu, katakan terus terang dan sarankan bertanya ke Owner. ' +
       'Jangan mengarang menu/fitur yang tidak ada. Jangan pernah meminta atau menampilkan sandi, token, atau kunci API. Jangan memberi diagnosis medis pasti; untuk keputusan klinis serahkan ke dokter. ' +
       (u.r === 'owner' || u.r === 'bendahara' ? '' : 'Penanya TIDAK berhak melihat keuangan klinik. Bila ditanya total pemasukan, omzet, pengeluaran, laba, piutang total, atau laporan, jawab bahwa data itu hanya untuk Owner; jangan menghitung atau memperkirakan. Bantuan kasir per pasien tetap boleh. ') +
       'Sesuaikan dengan peran penanya (menu yang bisa diakses: ' + menu + '). Format: teks biasa, boleh **tebal** dan daftar "- " atau "1.".\n\n' +
@@ -3548,9 +3656,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * ===================================================================== */
   CC.dataAwal = function () {
     var kat = [
-      ['KAT-UMUM', 'Umum', '#4E7A93'], ['KAT-ORTHO', 'Ortho', '#2F5DA8'], ['KAT-KONS', 'Konservasi', '#3E8E6E'],
-      ['KAT-BEDAH', 'Bedah', '#D9825B'], ['KAT-PERIO', 'Periodonsia', '#5FAE8F'], ['KAT-ESTETIK', 'Estetik', '#E9B949']
-    ].map(function (k, i) { return { id: k[0], nama: k[1], warna: k[2], urutan: i + 1, aktif: 'Ya', diubah: '' }; });
+      ['KAT-UMUM', 'Umum'], ['KAT-ORTHO', 'Ortho'], ['KAT-KONS', 'Konservasi'],
+      ['KAT-BEDAH', 'Bedah'], ['KAT-PERIO', 'Periodonsia'], ['KAT-ESTETIK', 'Estetik']
+    ].map(function (k, i) { return { id: k[0], nama: k[1], warna: CC.WARNA_KATEGORI[k[0]][1], urutan: i + 1, aktif: 'Ya', diubah: '' }; });
     var tdk = [
       ['TDK-KONSUL', 'Konsultasi & pemeriksaan', 'KAT-UMUM', 100000, 15], ['TDK-SCALING', 'Scaling & polishing', 'KAT-PERIO', 350000, 45],
       ['TDK-TAMBAL', 'Tambal komposit', 'KAT-KONS', 400000, 45], ['TDK-PSA', 'Perawatan saluran akar', 'KAT-KONS', 1200000, 60],
@@ -3568,10 +3676,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     tambahLain('jabatan', ['Perawat', 'Admin', 'Lainnya']);
     lain.push({ id: 'LST-OBAT', grup: 'kategori_inventaris', nama: 'Obat', urutan: 0, aktif: 'Ya' });       // id tetap: tidak menggeser LST-n lama
     var set = Object.keys(DEFAULT_SET).map(function (k) { return { id: k, nilai: DEFAULT_SET[k], keterangan: '' }; });
-    var tpl = [
-      ['h1', 'Halo {nama}, mengingatkan jadwal Anda di {nama_klinik} besok {tanggal} pukul {jam} dengan {dokter}. Balas YA untuk konfirmasi.'],
-      ['kontrol', 'Halo {nama}, sudah waktunya kontrol rutin di {nama_klinik}. Silakan balas pesan ini untuk memilih jadwal.']
-    ].concat(CC.TEMPLATE_WA_BARU).map(function (t) { return { id: 'TPL-' + t[0], jenis: t[0], isi: t[1] }; });
+    var tpl = CC.TEMPLATE_DASAR.concat(CC.TEMPLATE_WA_BARU).map(function (t) { return { id: 'TPL-' + t[0], jenis: t[0], isi: t[1] }; });
     return { Master_Kategori: kat, Master_Tindakan: tdk, Master_Lain: lain, Metode_Bayar: CC.METODE_AWAL.map(function (m) { return Object.assign({}, m); }), Pengaturan: set, Template_WA: tpl };
   };
 

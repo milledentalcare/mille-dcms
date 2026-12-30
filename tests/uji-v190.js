@@ -19,7 +19,7 @@ let nWa = 0;
 function wa(nomor, teks) { segar(); S.hitung.eksekusi++; return S.ctx.doPost({ parameter: { wa: S.props.FONNTE_WEBHOOK_SECRET }, postData: { contents: JSON.stringify({ device: '6281200000000', sender: nomor, message: teks, name: 'Pasien', inboxid: 'W' + (++nWa), timestamp: String(1765000000 + nWa) }) } }).getContent(); }
 let AI = {};
 const terakhir = () => TERKIRIM[TERKIRIM.length - 1] && TERKIRIM[TERKIRIM.length - 1].message;
-const TEMPLATE = /Permintaan reservasi sudah kami catat/;
+const TEMPLATE = /Permintaan reservasinya sudah kami catat/;
 
 console.log('\n# Persiapan');
 S.jalankan('setupAppEnvironment');

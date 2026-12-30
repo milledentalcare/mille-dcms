@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.5.0
+# Mille Dental Care Management System (MDCMS) v2.6.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.6.0: semua pesan WhatsApp punya template yang bisa diubah (termasuk rekening dan QRIS), papan jadwal pindah sendiri di semua HP, pasien lama dicocokkan dengan nama dan tanggal lahir, status reservasi sama di WhatsApp dan halaman, warna kategori tindakan, dan bahasa santai dan hangat. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.5.0: alur status pasien wajib berurutan dan dijaga server, tombol **Isi Rekam Medis**, dan **Kirim rekening via WA** di lembar pembayaran. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.4.0: Tanya AI bisa membaca data dan mengusulkan perubahan yang disetujui pengguna, menu **Reservasi**, halaman pasien lebih cepat, database **Supabase** yang bisa dikembalikan ke Spreadsheet, dan pengingat email/WhatsApp. **Backend (sekarang 7 berkas) dan `docs/` berubah.**
 v2.3.0: konfirmasi reservasi sekali klik dari Overview, kabar otomatis ke pasien, batas jam per shift, dan titik Google Maps. **Backend dan `docs/` berubah.**
@@ -34,7 +35,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama) |
 
 ## Pemasangan
 
@@ -87,6 +88,19 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.6.0 (template pesan, jadwal ikut pindah, pasien lama)
+
+1. **Template semua pesan WhatsApp** (21 jenis). Teks bawaan di `CC.TEMPLATE_DASAR` dan `CC.TEMPLATE_WA_BARU`, keterangan dan isian di `INFO_TPL`. Template yang belum ada di database tetap tampil dan baru ditulis saat disimpan. Baris yang masih sama persis dengan bawaan versi lama (`TPL_LAMA`) tampil dan dikirim memakai bawaan baru; yang sudah diubah tidak ditimpa. Balasan bebas dari AI bukan template, diatur lewat gaya bahasa dan instruksi.
+2. **Rekening dan QRIS** (`kasir.rekeningWA`, `CC.pesanRekening`). QRIS statis dilampirkan sebagai gambar bila paket Fonnte Super, Advanced, atau Ultra (dicek lewat `device`, diingat 1 jam). Paket lain, lampiran yang ditolak, dan mode wa.me mengirim tautan gambarnya.
+3. **Papan jadwal ikut pindah.** `GET /exec?j=1` hanya mengembalikan nomor versi tab `Jadwal` dari CacheService, tanpa membaca database. Peramban menanyakannya tiap 8 detik (20 detik bila layar didiamkan 2 menit) selama halaman Jadwal terlihat, dan mengambil daftar hanya bila berubah.
+4. **Pasien lama** (`resv.cekPasien`, `resv.kirim`) dicocokkan dengan nama lengkap dan tanggal lahir. Nomor WhatsApp hanya tujuan kabar. `ringkasResv` memberi `wa_beda`, `wa_dari_data`, dan `mirip` untuk tanda di kartu Admin.
+5. **Status reservasi** satu sumber: `CC.STATUS_PUBLIK`. `resv.status` mengembalikan `label` dan `pesan` dari template yang sama dengan pesan WhatsApp. Halaman memeriksa ulang tiap 20 detik saat menunggu.
+6. **Warna kategori bawaan** baru di `CC.WARNA_KATEGORI`. Warna pilihan Owner tidak berubah.
+7. **Bahasa** AI dan pesan bawaan santai dan hangat. Pilihan *Sopan* perlu dipilih ulang sekali, karena versi lama tidak membedakan bawaan dan pilihan.
+8. **Kolom baru** `Jadwal.status_oleh` dan `Log_WA.lampiran`, dibuat otomatis di Spreadsheet dan Supabase. Uji v1.6.0, v1.8.0, v1.9.0, v2.2.0, v2.3.0, dan backend disesuaikan pada teks bawaan, gaya bawaan, dan cara mencocokkan pasien lama.
+
+**Upgrade dari v2.5.0:** tempel ulang `Kode.gs`, `Logika.gs`, `Integrasi.gs`, dan `AI.gs` → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`). Tidak ada izin baru dan SQL Supabase tidak perlu dijalankan ulang.
 
 ## Pembaruan v2.5.0 (alur status pasien)
 

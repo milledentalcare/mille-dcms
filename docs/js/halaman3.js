@@ -54,10 +54,10 @@
     Q('metode.list', {}).then(function (d) {
       var metode = d.items.filter(function (m) { return m.aktif; });
       if (!metode.length) { UI.toast('Belum ada metode pembayaran aktif. Atur di Profil Klinik → Pembayaran.', 'galat'); return; }
-      gambarBayar(t, metode, semua, !!d.wa_otomatis);
+      gambarBayar(t, metode, semua, !!d.wa_otomatis, d.template || {});
     }).catch(UI.galat);
   }
-  function gambarBayar(t, metode, semua, waOto) {
+  function gambarBayar(t, metode, semua, waOto, tpl) {
     var bisaDiskon = !t.dibayar && t.jenis !== 'DP Paket' && t.jenis !== 'Pelunasan', mulaiDP = t.perlu_dp && !t.dibayar;
     var st = { m: metode[0], mode: mulaiDP ? 'dp' : 'lunas', diskon: t.diskon || 0, bukti: '', putus: false };
     var lama = (semua || []).filter(function (x) { return x.pasien_id === t.pasien_id && x.id !== t.id && tungguLunas(x); }), sisaLama = lama.reduce(function (a, x) { return a + x.sisa; }, 0);
@@ -98,23 +98,23 @@
       $('#kbSisa', b).textContent = rp(sisa);
       if (t.bertahap) { $$('[data-mode]', b).forEach(function (x) { x.classList.toggle('aktif', x.getAttribute('data-mode') === st.mode); }); $('#kbLunasN', b).textContent = rp(sisa); $('#kbNom', b).style.display = st.mode === 'dp' ? '' : 'none'; }
       $('#kbTunai', b).style.display = tunai ? '' : 'none'; $('#kbBukti', b).style.display = tunai ? 'none' : ''; $('#kbInfo', b).innerHTML = tunai ? '' : infoMetode(st.m);
-      $('#kbRek', b).innerHTML = st.m.jenis === 'Transfer Bank' ? tombolRekening(n) : '';
+      $('#kbRek', b).innerHTML = CC.JENIS_KIRIM[st.m.jenis] ? tombolRekening(n) : '';
       if (tunai) {
         $('#kbCepat', b).innerHTML = n ? pecahan(n).map(function (p, i) { return '<button type="button" class="chip' + (dt === p ? ' aktif' : '') + '" data-uang="' + p + '">' + (i ? esc(rp(p)) : 'Uang pas') + '</button>'; }).join('') : '';
         var k = $('#kbKembali', b); k.className = 'kembali' + (dt && dt < n ? ' kurang' : ''); k.innerHTML = !dt || dt === n ? '' : dt < n ? 'Kurang <b>' + esc(rp(n - dt)) + '</b>' : 'Kembalian <b>' + esc(rp(dt - n)) + '</b>';
       }
       var tb = api.tombol(1); tb.lastChild.textContent = (t.bertahap && st.mode === 'dp' ? (mulaiDP ? 'Terima DP ' : 'Terima ') : 'Bayar ') + rp(n); tb.disabled = !n || n > sisa || (tunai && dt > 0 && dt < n);
     }
-    /* v2.5.0: Kirim rekening via WA, hanya untuk metode Transfer. Nomornya dari Profil Klinik → Pembayaran. */
+    /* v2.5.0: Kirim rekening via WA untuk metode Transfer. v2.6.0: QRIS statis juga. Datanya dari Profil Klinik → Pembayaran, isinya dari template WhatsApp. */
     function tombolRekening(n) {
-      var kurang = !st.m.nomor ? 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.' : !t.wa ? 'Nomor WhatsApp pasien belum diisi.' : t.optout_wa ? 'Pasien memilih tidak menerima WhatsApp.' : '';
-      return '<div class="field"><button type="button" class="btn ghost penuh" id="kbRekWA"' + (kurang || n <= 0 ? ' disabled' : '') + '>' + ik('message-circle') + 'Kirim rekening via WA</button>' + (kurang ? '<div class="bantu">' + esc(kurang) + '</div>' : '') + '</div>';
+      var qris = st.m.jenis === 'QRIS Statis', kurang = qris && !st.m.qr ? 'Gambar QRIS belum diunggah. Owner mengunggahnya di Profil Klinik → Pembayaran.' : !qris && !st.m.nomor ? 'Nomor rekening belum diisi. Owner mengisinya di Profil Klinik → Pembayaran.' : !t.wa ? 'Nomor WhatsApp pasien belum diisi.' : t.optout_wa ? 'Pasien memilih tidak menerima WhatsApp.' : '';
+      return '<div class="field"><button type="button" class="btn ghost penuh" id="kbRekWA"' + (kurang || n <= 0 ? ' disabled' : '') + '>' + ik('message-circle') + (qris ? 'Kirim QRIS via WA' : 'Kirim rekening via WA') + '</button>' + (kurang ? '<div class="bantu">' + esc(kurang) + '</div>' : '') + '</div>';
     }
     function kirimRekening(b, btn) {
       var n = nominalKini(b), sisa = sisaKini(), tahap = n < sisa ? 'DP' : t.dibayar || t.jenis === 'Pelunasan' ? 'Pelunasan' : '';
       // mode semi: tab WhatsApp dibuka saat itu juga (masih di dalam klik) supaya tidak diblokir peramban; pencatatan menyusul
-      if (!waOto) W.open('https://wa.me/' + t.wa + '?text=' + encodeURIComponent(CC.pesanRekening({ nama: t.pasien, klinik: Sesi.boot.klinik.nama, nominal: n, tahap: tahap, hari_ini: t.tanggal === F.hariIni(), metode: st.m })), '_blank', 'noopener');
-      UI.kirim(btn, null, function () { return T('kasir.rekeningWA', { tagihan_id: t.id, metode_id: st.m.id, nominal: n, tahap: tahap }, { diam: true, tanpaSegar: true }); }).then(function (r) { if (r.mode === 'otomatis') UI.toast('Nomor rekening masuk antrean WhatsApp.'); }).catch(function () { });
+      if (!waOto) W.open('https://wa.me/' + t.wa + '?text=' + encodeURIComponent(CC.pesanRekening({ nama: t.pasien, klinik: Sesi.boot.klinik.nama, nominal: n, tahap: tahap, hari_ini: t.tanggal === F.hariIni(), metode: st.m, template: tpl[CC.JENIS_KIRIM[st.m.jenis]], maps: Sesi.boot.klinik.maps })), '_blank', 'noopener');
+      UI.kirim(btn, null, function () { return T('kasir.rekeningWA', { tagihan_id: t.id, metode_id: st.m.id, nominal: n, tahap: tahap }, { diam: true, tanpaSegar: true }); }).then(function (r) { if (r.mode === 'otomatis') UI.toast((st.m.jenis === 'QRIS Statis' ? 'QRIS' : 'Nomor rekening') + ' masuk antrean WhatsApp.'); }).catch(function () { });
     }
     function bayar(api, btn) {
       var b = api.body, d = { tagihan_id: t.id, metode: st.m.nama, bukti: st.bukti, nominal: nominalKini(b), dibayar_sebelum: t.dibayar || 0, app_url: location.origin + location.pathname };
@@ -251,7 +251,7 @@
     var baru = !t.id;
     var aiHtml = d.ai ? '<details class="kartu ai-tpl" style="box-shadow:none;border:1px dashed var(--border)"' + (denganAI ? ' open' : '') + '><summary class="tebal" style="cursor:pointer">' + ik('sparkles', 'k') + ' Buat dengan AI</summary><div class="tumpuk s" style="margin-top:10px">' +
       '<div class="field"><label>Tujuan pesan</label><textarea class="in" id="aiTujuan" rows="2" placeholder="mis. Ucapan selamat ulang tahun + promo scaling diskon 20% bulan ini"></textarea></div>' +
-      '<div class="baris wrap"><select class="in" id="aiNada" style="width:auto">' + ['ramah dan sopan', 'resmi', 'santai dan hangat', 'singkat dan jelas'].map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select><button type="button" class="btn kecil" id="aiBuat">' + ik('sparkles', 'k') + 'Buatkan</button></div>' +
+      '<div class="baris wrap"><select class="in" id="aiNada" style="width:auto">' + ['santai dan hangat', 'ramah dan sopan', 'resmi', 'singkat dan jelas'].map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select><button type="button" class="btn kecil" id="aiBuat">' + ik('sparkles', 'k') + 'Buatkan</button></div>' +
       '<div class="muted kecil">Hasil AI hanya mengisi kolom di bawah. Periksa lalu tekan Simpan.</div></div></details>' : '';
     UI.sheet({
       judul: baru ? 'Template WhatsApp Baru' : 'Ubah Template', isi: '<form class="tumpuk" onsubmit="return false">' + aiHtml +
@@ -277,6 +277,29 @@
       }
     });
   }
+  /* v2.6.0: satu editor untuk semua template pesan, dipakai menu WhatsApp dan Integrasi → WhatsApp */
+  var TplWA = W.TplWA = {
+    GRUP: [['Jadwal dan pengingat', ['h1', 'kontrol', 'pelunasan', 'jadwal_baru']], ['Pembayaran', ['rekening', 'qris', 'bayar']], ['Reservasi online', ['resv_ok', 'resv_tolak', 'resv_pilih', 'resv_chat', 'resv_bagi', 'tanya_klinik']],
+      ['Balasan otomatis di chat', ['ai_tunggu', 'resv_catat', 'resv_ajakan', 'lokasi']], ['Pesan tes dan pengingat untuk Owner', ['uji_wa', 'db_sepi', 'db_putus', 'db_uji']]],
+    html: function (daftar) {
+      var buka = (W.HST.tplwa = W.HST.tplwa || { 0: true });
+      return this.GRUP.map(function (g, i) {
+        var isi = daftar.filter(function (t) { return g[1].indexOf(t.jenis) >= 0; }); if (!isi.length) return '';
+        return '<details class="kartu tpl-grup" data-tpl-grup="' + i + '"' + (buka[i] ? ' open' : '') + '><summary>' + ik('message-circle', 'k') + esc(g[0]) + '<span class="badge">' + isi.length + ' pesan</span></summary>' + isi.map(function (t) {
+          return '<div class="tpl-satu"><label for="tpl_' + esc(t.jenis) + '">' + esc(t.label) + '</label><div class="muted kecil">' + esc(t.ket) + '</div><textarea class="in" rows="5" maxlength="1000" id="tpl_' + esc(t.jenis) + '" data-tpl="' + esc(t.id) + '">' + esc(t.isi) + '</textarea>' +
+            '<div class="tpl-isian">' + t.isian.map(function (v) { return '<button type="button" class="mono" data-sisip="' + esc(v) + '" aria-label="Sisipkan ' + esc(v) + '">' + esc(v) + '</button>'; }).join('') + '</div>' +
+            '<div class="baris wrap" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn teks kecil" data-tpl-bawaan="' + esc(t.id) + '">Pakai teks bawaan</button><button type="button" class="btn ghost kecil" data-simpan-tpl="' + esc(t.id) + '">' + ik('check', 'k') + 'Simpan</button></div></div>';
+        }).join('') + '</details>';
+      }).join('');
+    },
+    pasang: function (ctx, el, daftar) {
+      var kotak = function (id) { return $('[data-tpl="' + id + '"]', el); };
+      $$('[data-tpl-grup]', el).forEach(function (x) { x.addEventListener('toggle', function () { W.HST.tplwa[x.getAttribute('data-tpl-grup')] = x.open; }); });
+      ctx.on('click', '[data-sisip]', function (e, b) { var t = $('textarea', b.closest('.tpl-satu')), v = b.getAttribute('data-sisip'), a = t.selectionStart; t.setRangeText(v, a, t.selectionEnd, 'end'); t.focus(); });
+      ctx.on('click', '[data-tpl-bawaan]', function (e, b) { var id = b.getAttribute('data-tpl-bawaan'), x = daftar.filter(function (t) { return t.id === id; })[0]; kotak(id).value = x.bawaan; UI.toast('Teks bawaan dimuat. Tekan Simpan untuk memakainya.', 'info'); });
+      ctx.on('click', '[data-simpan-tpl]', function (e, b) { var id = b.getAttribute('data-simpan-tpl'); UI.kirim(b, null, function () { return T('wa.template', { id: id, isi: kotak(id).value }); }).then(function () { UI.toast('Template tersimpan.'); }).catch(function () { }); });
+    }
+  };
   Router.daftar('wa', {
     judul: 'WhatsApp',
     muat: function () { return [['wa.data', {}]]; },
@@ -300,15 +323,13 @@
             : '<div class="kartu">' + X.kosong('message-circle', 'Tidak ada pengingat yang perlu dikirim hari ini. Pengingat H-1 jadwal, kontrol rutin, dan sisa pelunasan muncul otomatis di sini.') + '</div>');
         } else if (h.tab === 'template') {
           var kustom = d.kustom || [];
-          isi = '<div class="tumpuk s"><div class="banner biru">' + ik('info') + '<span>Variabel: ' + d.variabel.map(function (v) { return '<span class="mono">' + esc(v) + '</span>'; }).join(' ') + '</span></div>' +
+          isi = '<div class="tumpuk s"><div class="banner biru">' + ik('info') + '<span>Semua pesan WhatsApp yang dikirim aplikasi ada di sini dan bisa diubah. Tulisan dalam kurung kurawal, mis. <span class="mono">{nama}</span>, terisi sendiri. Ketuk isiannya untuk menyisipkan.</span></div>' +
             // v1.4.0: template kustom (tambah / ubah / hapus, bisa dibuat dengan AI)
             '<section class="kartu tumpuk s"><div class="kartu-head"><h2>Template kustom</h2><div class="baris wrap">' + (d.ai ? '<button class="btn ghost kecil" data-tpl-ai>' + ik('sparkles', 'k') + 'Buat dengan AI</button>' : '') + '<button class="btn kecil" data-tpl-baru>' + ik('plus', 'k') + 'Tambah template</button></div></div>' +
             (kustom.length ? kustom.map(function (t) {
               return '<article class="kartu" style="box-shadow:none;border:1px solid var(--border)"><div class="baris antara wrap"><b>' + esc(t.nama) + '</b><div class="baris"><button class="btn teks kecil" data-tpl-hapus="' + esc(t.id) + '" style="color:var(--danger)">' + ik('trash-2', 'k') + 'Hapus</button><button class="btn ghost kecil" data-tpl-ubah="' + esc(t.id) + '">' + ik('pencil', 'k') + 'Ubah</button></div></div><div class="wa-gelembung" style="margin-top:8px">' + esc(t.isi) + '</div></article>';
             }).join('') : '<div class="muted kecil">Belum ada template kustom. Buat sendiri atau minta AI membuatkan, lalu pakai lewat tombol <b>Pesan bebas</b>.' + (d.ai ? '' : ' Tombol "Buat dengan AI" muncul setelah penyedia AI diaktifkan di menu Integrasi → AI.') + '</div>') + '</section>' +
-            d.template.map(function (t) {
-            return '<section class="kartu"><div class="kartu-head"><h2>' + esc(t.label) + '</h2></div><textarea class="in" rows="4" data-tpl="' + esc(t.id) + '">' + esc(t.isi) + '</textarea><div class="baris" style="justify-content:flex-end;margin-top:8px"><button class="btn ghost kecil" data-simpan-tpl="' + esc(t.id) + '">' + ik('check', 'k') + 'Simpan</button></div></section>';
-          }).join('') + '</div>';
+            TplWA.html(d.template) + '</div>';
         } else if (h.tab === 'riwayat') {
           isi = '<section class="kartu rapat">' + (d.log.length ? '<div class="tabel-wrap"><table class="tabel"><thead><tr><th>Waktu</th><th>Pasien</th><th>Jenis</th><th>Mode</th><th>Status</th><th>Oleh</th></tr></thead><tbody>' + d.log.map(function (l) {
             return '<tr title="' + esc(l.pesan) + '"><td class="num" style="white-space:nowrap">' + esc(String(l.waktu).slice(0, 16)) + '</td><td>' + esc(l.pasien) + '</td><td>' + esc(l.jenis) + '</td><td>' + esc(l.mode) + '</td><td>' + badge(l.status) + '</td><td class="muted">' + esc(l.oleh || '') + '</td></tr>';
@@ -335,7 +356,7 @@
           var kunci = Object.keys(h.pilih).filter(cariK); if (!kunci.length) { UI.toast('Pilih pesan yang akan dikirim.', 'info'); return; }
           UI.kirim(b, null, function () { return T('wa.antre', { kunci: kunci }); }).then(function (r) { h.pilih = {}; UI.toast(r.masuk + ' pesan masuk antrean' + (r.dilewati ? ', ' + r.dilewati + ' dilewati' : '') + '.'); Router.muatUlang(); }).catch(function () { });
         });
-        ctx.on('click', '[data-simpan-tpl]', function (e, b) { var id = b.getAttribute('data-simpan-tpl'), t = $('[data-tpl="' + id + '"]', ctx.el); UI.kirim(b, null, function () { return T('wa.template', { id: id, isi: t.value }); }).then(function () { UI.toast('Template tersimpan.'); }).catch(function () { }); });
+        TplWA.pasang(ctx, ctx.el, d.template);
         var cariTpl = function (id) { return (d.kustom || []).filter(function (t) { return t.id === id; })[0]; };
         ctx.on('click', '[data-tpl-baru]', function () { formTemplateWA({}, d, false); });
         ctx.on('click', '[data-tpl-ai]', function () { formTemplateWA({}, d, true); });

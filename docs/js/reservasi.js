@@ -1,5 +1,5 @@
 /* =====================================================================
- * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.4.0)
+ * MILLE DCMS — HALAMAN RESERVASI PASIEN (v2.6.0)
  * ---------------------------------------------------------------------
  * Halaman publik tanpa login, terpisah dari aplikasi agar ringan di HP.
  * Memakai aksi publik resv.* di Logika.gs. Isian disimpan sementara di
@@ -71,7 +71,7 @@
 
   /* ---------------- Keadaan ---------------- */
   var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', perluTeks: '', dokter: '', tanggal: '', jam: '', kunci: '' };
-  var S = Object.assign({}, KOSONG, baca(SS, 'mdc_resv') || {}), opsi = baca(LS, 'mdc_resv_opsi'), langkah = 'awal', slot = {}, terakhir = baca(LS, 'mdc_resv_akhir'), hasil = null, pesanAtas = null, dariRingkas = false, sibuk = false;
+  var S = Object.assign({}, KOSONG, baca(SS, 'mdc_resv') || {}), opsi = baca(LS, 'mdc_resv_opsi'), langkah = 'awal', slot = {}, terakhir = baca(LS, 'mdc_resv_akhir'), hasil = null, akhir = null, pesanAtas = null, dariRingkas = false, sibuk = false;
   var URUT = { baru: ['kenalan', 'lahir', 'alamat', 'sehat', 'perlu', 'dokter', 'waktu', 'ringkas'], lama: ['cari', 'perlu', 'dokter', 'waktu', 'ringkas'] };
   function urut() { return URUT[S.tipe] || []; }
   function catat() { simpan(SS, 'mdc_resv', S); }
@@ -130,11 +130,19 @@
   function layar(isi, kaki) {
     var u = urut(), i = u.indexOf(langkah), p = pesanAtas;
     akar.innerHTML = kepala() + (i >= 0 ? '<div class="maju" style="--p:' + Math.round((i + 1) / u.length * 100) + '%"><small>Langkah ' + (i + 1) + ' dari ' + u.length + '</small><i></i></div>' : '') +
-      '<section class="isi" id="isi" tabindex="-1">' + (p ? '<div class="info ' + p.j + '" role="alert">' + ik('triangle-alert') + '<div>' + esc(p.t) + (p.ulang ? '<br><button class="btn polos" data-a="muat">Coba lagi</button>' : '') + (p.html || '') + '</div></div>' : '') + isi + '</section>' + (kaki || '');
+      '<section class="isi" id="isi" tabindex="-1">' + (p ? '<div class="info ' + p.j + '" role="alert">' + (p.i ? ik('circle-check') : ik('triangle-alert')) + '<div>' + esc(p.t) + (p.ulang ? '<br><button class="btn polos" data-a="muat">Coba lagi</button>' : '') + (p.html || '') + '</div></div>' : '') + isi + '</section>' + (kaki || '');
   }
   function kakiLangkah(teks) { return '<div class="kaki"><button class="btn polos" data-a="mundur" aria-label="Kembali ke langkah sebelumnya">' + ik('chevron-left') + 'Kembali</button><button class="btn utama" data-a="lanjut">' + esc(teks || (dariRingkas && langkah !== 'dokter' ? 'Simpan' : 'Lanjut')) + '</button></div>'; }
   function judul(a, b) { return '<h1>' + a + '</h1>' + (b ? '<p class="sub">' + b + '</p>' : ''); }
   function field(k, label, isi, bantu, ops) { return '<div class="field" data-f="' + k + '"><label' + (/id="/.test(isi) ? ' for="f_' + k + '"' : '') + '>' + label + (ops ? ' <span class="opsional">(boleh dikosongkan)</span>' : '') + '</label>' + isi + (bantu ? '<div class="bantu">' + bantu + '</div>' : '') + '<div class="salah" role="alert"></div></div>'; }
+  /* v2.6.0: kalimat pesan WhatsApp ditampilkan apa adanya di halaman: *tebal* dan tautan jadi bisa ditekan. */
+  function tampilPesan(t) {
+    return esc(t).replace(/https?:\/\/[^\s<]+/g, function (u) {
+      var ekor = (u.match(/[.,!?)]+$/) || [''])[0], a = u.slice(0, u.length - ekor.length), nama = /(google\.(com|co\.id)\/maps|maps\.google|goo\.gl)/i.test(a) ? 'Buka di Google Maps' : /\/reservasi/i.test(a) ? 'halaman reservasi' : a;
+      return '<a href="' + a + '" rel="noopener"' + (nama === 'halaman reservasi' ? ' data-a="lagi"' : ' target="_blank"') + '>' + nama + '</a>' + ekor;
+    }).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  }
+  function warnaStatus(s) { return s === 'dikonfirmasi' ? 'hijau' : 'oranye'; }
   function input(k, atr) { return '<input class="in" id="f_' + k + '" data-k="' + k + '" value="' + esc(S[k]) + '" ' + (atr || '') + '>'; }
   function teksArea(k, ph, atr) { return '<textarea class="in" id="f_' + k + '" data-k="' + k + '" maxlength="300" placeholder="' + esc(ph) + '" ' + (atr || '') + '>' + esc(S[k]) + '</textarea>'; }
   function radio(k, v, isi, kelas, atr) { return '<button type="button" role="radio" aria-checked="' + (S[k] === v) + '" class="' + (kelas || 'pilih') + '" data-r="' + k + '" data-v="' + esc(v) + '" ' + (atr || '') + '>' + isi + '</button>'; }
@@ -144,14 +152,14 @@
     var t = [], y = [], n = new Date().getFullYear(); for (var i = 1; i < 32; i++) t.push([('0' + i).slice(-2), i]); for (var j = n; j >= n - 105; j--) y.push([String(j), j]);
     return '<fieldset class="field" data-f="tgl_lahir"><legend>Tanggal lahir</legend><div class="lahir">' + o(t, 'lt', 'Tgl') + o(BLN.map(function (b, x) { return [('0' + (x + 1)).slice(-2), b]; }), 'lb', 'Bulan') + o(y, 'ly', 'Tahun') + '</div><div class="salah" role="alert"></div></fieldset>';
   }
-  function isianWA(b) { return field('wa', 'Nomor WhatsApp', input('wa', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Contoh: 081234567890" maxlength="20"'), b); }
+  function isianWA(b, ops) { return field('wa', 'Nomor WhatsApp', input('wa', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="Contoh: 081234567890" maxlength="20"'), b, ops); }
 
   var LAYAR = {
     awal: function () {
-      var k = (opsi && opsi.klinik) || {}, t = terakhir && terakhir.id ? '<div class="info oranye">' + ik('calendar-check') + '<div>Anda punya reservasi yang sudah dikirim dari HP ini.<br><button class="btn polos" data-a="statusAkhir">Lihat status reservasi</button></div></div>' : '';
+      var k = (opsi && opsi.klinik) || {}, t = terakhir && terakhir.id ? '<div class="info ' + warnaStatus(akhir && akhir.status) + '">' + ik('calendar-check') + '<div>' + (akhir ? 'Reservasi Anda ' + esc(tglPanjang(akhir.tanggal)) + ' pukul ' + esc(akhir.jam) + ': <b>' + esc(akhir.label) + '</b>' : 'Anda punya reservasi yang sudah dikirim dari HP ini.') + '<br><button class="btn polos" data-a="statusAkhir">Lihat status reservasi</button></div></div>' : '';
       layar(judul('Halo, mau periksa gigi?', 'Pilih salah satu untuk mulai. Hanya perlu beberapa menit.') + t +
         '<button class="pilih awal" data-a="baru"><span class="bulat">' + ik('user-plus') + '</span><span class="grow"><b>Pasien Baru</b><small>Belum pernah berobat di klinik ini</small></span>' + ik('chevron-right') + '</button>' +
-        '<button class="pilih awal" data-a="lama"><span class="bulat">' + ik('user-round') + '</span><span class="grow"><b>Pasien Lama</b><small>Sudah pernah berobat di sini. Cukup nomor WhatsApp dan tanggal lahir.</small></span>' + ik('chevron-right') + '</button>' +
+        '<button class="pilih awal" data-a="lama"><span class="bulat">' + ik('user-round') + '</span><span class="grow"><b>Pasien Lama</b><small>Sudah pernah berobat di sini. Cukup nama lengkap dan tanggal lahir.</small></span>' + ik('chevron-right') + '</button>' +
         '<div class="info" style="margin-top:16px">' + ik('info') + '<div>Reservasi menjadi pasti setelah <b>dikonfirmasi Admin</b>. Data Anda hanya dipakai klinik.</div></div>' +
         (k.alamat || k.jam ? '<p class="alamat">' + [k.alamat, k.jam].filter(Boolean).map(esc).join('<br>') + '</p>' : '') + (urlMaps() ? '<div class="tengah">' + tombolMaps('') + '</div>' : ''));
     },
@@ -164,7 +172,7 @@
         (S.adaAlergi === 'ada' ? '<div style="margin-top:10px">' + teksArea('alergi', 'Contoh: alergi amoksisilin, darah tinggi, sedang hamil', 'aria-label="Tuliskan alergi atau kondisi medis"') + '</div>' : '') + '<div class="salah" role="alert"></div></fieldset>' +
         field('keluhan', 'Apa keluhan Anda?', teksArea('keluhan', 'Contoh: gigi belakang kanan berlubang dan ngilu')), kakiLangkah());
     },
-    cari: function () { layar(judul('Selamat datang kembali', 'Isi dua data ini. Demi privasi, data Anda tidak ditampilkan di halaman ini.') + isianWA('Nomor yang pernah Anda berikan ke klinik.') + isianLahir(), kakiLangkah()); },
+    cari: function () { layar(judul('Selamat datang kembali', 'Isi nama lengkap dan tanggal lahir seperti yang tercatat di klinik. Demi privasi, data Anda tidak ditampilkan di halaman ini.') + field('nama', 'Nama lengkap', input('nama', 'autocomplete="name" autocapitalize="words" maxlength="80" placeholder="Sesuai data di klinik"')) + isianLahir() + isianWA('Hanya untuk mengirim konfirmasi.', true), kakiLangkah()); },
     perlu: function () {
       if (!opsi) return layar(judul('Untuk keperluan apa?') + tulang(4, 1), kakiLangkah());
       var KET = { konsultasi: 'Periksa gigi, atau belum tahu perlu perawatan apa', kontrol: 'Kunjungan lanjutan setelah perawatan' };
@@ -187,7 +195,7 @@
       var baru = S.tipe === 'baru';
       layar(judul('Sudah benar semua?', 'Periksa dulu sebelum dikirim.') +
         '<div class="ringkas">' + b('Tanggal dan jam', tglPanjang(S.tanggal) + ', pukul ' + S.jam, 'waktu') + b('Dokter', (dokterKini() || {}).nama, 'dokter') + b('Keperluan', namaPerlu(), 'perlu') + '</div>' +
-        '<div class="ringkas">' + (baru ? b('Nama', S.nama, 'kenalan') : b('Pasien', 'Pasien Lama')) + b('WhatsApp', waTampil(S.wa), baru ? 'kenalan' : 'cari') + b('Tanggal lahir', (+S.lt) + ' ' + BLN[+S.lb - 1] + ' ' + S.ly, baru ? 'lahir' : 'cari') +
+        '<div class="ringkas">' + b('Nama', S.nama.trim().replace(/\s+/g, ' '), baru ? 'kenalan' : 'cari') + b('WhatsApp', waTampil(S.wa) || 'Memakai nomor di data klinik', baru ? 'kenalan' : 'cari') + b('Tanggal lahir', (+S.lt) + ' ' + BLN[+S.lb - 1] + ' ' + S.ly, baru ? 'lahir' : 'cari') +
         (baru ? b('Jenis kelamin', S.jk === 'P' ? 'Perempuan' : 'Laki-laki', 'lahir') + b('Alamat', S.alamat, 'alamat') + (S.nik ? b('NIK', S.nik, 'alamat') : '') + b('Alergi atau kondisi medis', S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada', 'sehat') + b('Keluhan', S.keluhan, 'sehat') : '') + '</div>' +
         (baru ? '' : field('keluhan', 'Keluhan atau catatan untuk dokter', teksArea('keluhan', 'Contoh: tambalan lepas'), '', true)) +
         '<div class="info">' + ik('info') + '<div>Setelah dikirim, jam ini ditahan untuk Anda sambil <b>menunggu konfirmasi Admin</b>.</div></div>', kakiLangkah('Kirim reservasi'));
@@ -195,15 +203,16 @@
     hasil: function () {
       if (!hasil) return layar('<div class="hasil">' + judul('Memeriksa status…') + tulang(3, 1) + '</div>');
       var H = {
-        menunggu: ['', 'clock', 'Reservasi terkirim', 'Menunggu konfirmasi', 'Jam ini sudah ditahan untuk Anda, tetapi <b>belum pasti</b>. Admin akan memeriksa dan mengabari Anda lewat WhatsApp. Anda tidak perlu mengisi lagi.'],
-        dikonfirmasi: ['ok', 'circle-check', 'Reservasi dikonfirmasi', 'Sudah pasti', 'Sampai jumpa di klinik. Mohon datang 10 menit lebih awal.'],
-        ditolak: ['tolak', 'info', 'Jam ini belum bisa', 'Tidak dikonfirmasi', 'Mohon maaf, klinik belum bisa menerima jam ini. Silakan pilih jam lain.'],
+        menunggu: ['', 'clock', 'Reservasi terkirim', 'Menunggu konfirmasi', 'Jam ini sudah ditahan untuk Anda, tetapi <b>belum pasti</b>. ' + (hasil.kabar === 'tidak_ada' ? 'Kami belum punya nomor WhatsApp Anda, jadi <b>cek statusnya di halaman ini ya</b>. Halaman ini memperbarui sendiri.' : 'Admin akan memeriksa dan mengabari Anda lewat WhatsApp' + (hasil.kabar === 'data' ? ' ke nomor yang tercatat di klinik' : '') + '. Status di halaman ini juga memperbarui sendiri.')],
+        dikonfirmasi: ['ok', 'circle-check', 'Reservasi dikonfirmasi', 'Dikonfirmasi', 'Sampai jumpa di klinik. Mohon datang 10 menit lebih awal.'],
+        ditolak: ['tolak', 'info', 'Yuk, pilih jam lain', 'Pilih jam lain', 'Mohon maaf, klinik belum bisa menerima jam ini. Silakan pilih jam lain.'],
         batal: ['tolak', 'info', 'Jadwal dibatalkan', 'Dibatalkan', 'Jadwal ini sudah dibatalkan. Silakan buat reservasi baru bila masih diperlukan.']
       }[hasil.status];
-      var k = (opsi && opsi.klinik) || {}, w = wa62(k.telepon), t = 'Halo ' + (k.nama || '') + ', saya ingin bertanya tentang reservasi ' + tglPanjang(hasil.tanggal) + ' pukul ' + hasil.jam + ' dengan ' + hasil.dokter + '.';
-      layar('<div class="hasil"><div class="lencana ' + H[0] + '">' + ik(H[1]) + '</div><span class="status ' + H[0] + '">' + H[3] + '</span>' + judul(H[2], H[4]) +
+      var k = (opsi && opsi.klinik) || {}, w = wa62(k.telepon), v = { nama_klinik: k.nama || '', tanggal: tglPanjang(hasil.tanggal), jam: hasil.jam, dokter: hasil.dokter },
+        t = String((opsi && opsi.tanya) || 'Halo {nama_klinik}, saya mau tanya soal reservasi saya {tanggal} pukul {jam} sama {dokter} ya.').replace(/\{(\w+)\}/g, function (m, n) { return v[n] != null ? v[n] : m; }), pesan = hasil.pesan ? tampilPesan(hasil.pesan) : '';
+      layar('<div class="hasil"><div class="lencana ' + H[0] + '">' + ik(H[1]) + '</div><span class="status ' + H[0] + '">' + esc(hasil.label || H[3]) + '</span>' + judul(H[2], pesan ? '' : H[4]) + (pesan ? '<div class="pesan-wa">' + pesan + '</div>' : '') +
         '<div class="ringkas"><div><span class="grow"><small>Tanggal dan jam</small><b>' + esc(tglPanjang(hasil.tanggal)) + ', pukul ' + esc(hasil.jam) + '</b></span></div><div><span class="grow"><small>Dokter</small><b>' + esc(hasil.dokter) + '</b></span></div>' + (k.alamat ? '<div><span class="grow"><small>Alamat klinik</small><b>' + esc(k.alamat) + '</b></span></div>' : '') + '</div><div class="tumpuk">' +
-        (hasil.status === 'dikonfirmasi' ? tombolMaps('lebar') : '') +
+        (hasil.status === 'dikonfirmasi' && pesan.indexOf('Buka di Google Maps') < 0 ? tombolMaps('lebar') : '') +
         (hasil.status === 'menunggu' ? '<button class="btn lebar" data-a="cek">Periksa status sekarang</button>' : hasil.status === 'dikonfirmasi' ? '' : '<button class="btn lebar" data-a="lagi">Pilih jam lain</button>') +
         (w ? '<a class="btn polos lebar" href="https://wa.me/' + w + '?text=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'Chat klinik</a>' : '') + (hasil.status === 'menunggu' ? tombolMaps('lebar') : '') +
         (hasil.status === 'menunggu' || hasil.status === 'dikonfirmasi' ? '<button class="btn polos lebar" data-a="lagi">Buat reservasi lain</button>' : '') + '</div></div>');
@@ -248,7 +257,7 @@
     lahir: function (f) { if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; if (!S.jk) f.jk = 'Pilih salah satu'; },
     alamat: function (f) { if (S.alamat.trim().length < 5) f.alamat = 'Alamat belum diisi'; var n = S.nik.replace(/\D/g, ''); if (S.nik && n.length !== 16) f.nik = 'NIK harus 16 angka, atau kosongkan saja'; },
     sehat: function (f) { if (!S.adaAlergi) f.alergi = 'Pilih salah satu'; else if (S.adaAlergi === 'ada' && S.alergi.trim().length < 3) f.alergi = 'Tuliskan alergi atau kondisinya'; if (S.keluhan.trim().length < 3) f.keluhan = 'Tuliskan keluhan singkat'; },
-    cari: function (f) { if (!wa62(S.wa)) f.wa = 'Nomor belum benar. Contoh: 081234567890'; if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; },
+    cari: function (f) { if (S.nama.trim().length < 2) f.nama = 'Nama lengkap belum diisi'; if (S.wa.trim() && !wa62(S.wa)) f.wa = 'Nomor belum benar. Contoh: 081234567890, atau kosongkan saja'; if (!lahirSah()) f.tgl_lahir = 'Pilih tanggal, bulan, dan tahun yang benar'; },
     perlu: function (f) { if (!S.perlu) f.keperluan = 'Pilih salah satu keperluan'; else if (S.perlu === 'lain' && namaPerlu().length < 3) f.keperluan = 'Tuliskan keperluan Anda'; },
     dokter: function (f) { if (!S.dokter) f.dokter_id = 'Pilih salah satu dokter'; },
     waktu: function (f) { if (!S.jam) f.jam = 'Pilih salah satu jam yang bertanda Tersedia'; },
@@ -267,27 +276,27 @@
     if (langkah === 'kenalan' && $('#situs') && $('#situs').value) S.situs = $('#situs').value;
     if (langkah === 'cari') {
       tunggu(true, 'Memeriksa…');
-      return api('resv.cekPasien', { wa: S.wa, tgl_lahir: lahir() }).then(function (d) {
-        tunggu(false); if (d.cocok) { pesanAtas = null; return maju(); }
+      return api('resv.cekPasien', { nama: S.nama, wa: S.wa, tgl_lahir: lahir() }).then(function (d) {
+        tunggu(false); if (d.cocok) { maju(); if (langkah === 'perlu') { pesanAtas = { j: 'hijau', i: 'circle-check', t: 'Data Anda ditemukan. Silakan lanjutkan.' }; gambar(); } return; }
         alihBaru();
       }, galat);
     }
     if (langkah === 'ringkas') return kirim();
     maju();
   }
-  /* v2.3.0: data pasien lama tidak ditemukan → langsung diteruskan sebagai Pasien Baru; nomor, tanggal lahir, dan pilihan jam tetap terisi. */
+  /* Data pasien lama tidak ditemukan → langsung diteruskan sebagai Pasien Baru; nama, nomor, tanggal lahir, dan pilihan jam tetap terisi. */
   function alihBaru() {
     S.tipe = 'baru'; dariRingkas = false; catat(); ke('kenalan');
-    pesanAtas = { j: 'biru', t: 'Data Anda belum ada di sistem kami, jadi kami lanjutkan sebagai Pasien Baru. Nomor WhatsApp dan tanggal lahir sudah terisi, tinggal lengkapi sedikit lagi.', html: '<br><button class="btn polos" data-a="lama">Salah ketik? Periksa lagi</button>' };
+    pesanAtas = { j: 'biru', t: 'Data Anda belum ada di sistem kami, jadi kami lanjutkan sebagai Pasien Baru. Isian Anda tadi sudah terbawa.', html: '<br><button class="btn polos" data-a="lama">Salah ketik? Periksa lagi</button>' };
     gambar();
   }
   function galat(e) { tunggu(false); pesanAtas = { j: 'merah', t: e.message }; gambar(); }
   function kirim() {
     if (!S.kunci) S.kunci = acak(); catat(); tunggu(true, 'Mengirim…');
-    var d = { tipe: S.tipe, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, jenis: namaPerlu(), tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
-    if (S.tipe === 'baru') { d.nama = S.nama; d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
+    var d = { tipe: S.tipe, nama: S.nama, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, jenis: namaPerlu(), tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
+    if (S.tipe === 'baru') { d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
     api('resv.kirim', { data: d }).then(function (r) {
-      tunggu(false); hasil = r; terakhir = { id: r.id, kunci: S.kunci }; simpan(LS, 'mdc_resv_akhir', terakhir);
+      tunggu(false); hasil = akhir = r; mulaiPantau = Date.now(); terakhir = { id: r.id, kunci: S.kunci }; simpan(LS, 'mdc_resv_akhir', terakhir);
       S = Object.assign({}, KOSONG); simpan(SS, 'mdc_resv', null); slot = {}; ke('hasil');
       api('resv.kabari').catch(function () { });                       // Telegram staf, tanpa ditunggu pasien
     }, function (e) {
@@ -296,13 +305,22 @@
       galat(e);
     });
   }
-  function cekStatus(diam) {
-    if (!terakhir) return; var b = $('[data-a=cek]'); if (b && !diam) { b.disabled = true; b.textContent = 'Memeriksa…'; }
-    api('resv.status', terakhir).then(function (r) { var sama = hasil && hasil.status === r.status; hasil = r; if (langkah === 'hasil' && !(diam && sama)) { gambar(true); var c = $('[data-a=cek]'); if (c) c.textContent = 'Masih menunggu. Periksa lagi'; } },
-      function (e) { if (e.code === 'NOT_FOUND') { terakhir = null; simpan(LS, 'mdc_resv_akhir', null); } if (!diam || !hasil) { if (e.code === 'NOT_FOUND') return ke('awal', true); pesanAtas = { j: 'merah', t: e.message, ulang: true }; gambar(true); } });
+  /* v2.6.0: status memperbarui sendiri. Menunggu: tiap 20 detik (setelah 10 menit tiap 60 detik); sudah dikonfirmasi: tiap 60 detik,
+     karena Admin bisa memindah atau membatalkan jadwal. Berhenti saat halaman tidak dilihat. */
+  var mulaiPantau = Date.now(), cekAkhir = 0;
+  function pantauStatus(segera) {
+    if (document.hidden || !terakhir || (langkah !== 'hasil' && langkah !== 'awal')) return;
+    var kini = langkah === 'hasil' ? hasil : akhir; if (kini && (kini.status === 'ditolak' || kini.status === 'batal')) return;
+    var jeda = langkah === 'hasil' && (!kini || kini.status === 'menunggu') && Date.now() - mulaiPantau < 600000 ? 19000 : 59000;
+    if (segera || Date.now() - cekAkhir > jeda) cekStatus(true);
   }
-  setInterval(function () { if (langkah === 'hasil' && !document.hidden && hasil && hasil.status === 'menunggu') cekStatus(true); }, 60000);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) return; if (langkah === 'hasil' && hasil && hasil.status === 'menunggu') cekStatus(true); if (langkah === 'waktu' && basi(slot[kunciSlot()])) ambilSlot(S.dokter); });
+  function cekStatus(diam) {
+    if (!terakhir) return; cekAkhir = Date.now(); var b = $('[data-a=cek]'); if (b && !diam) { b.disabled = true; b.textContent = 'Memeriksa…'; }
+    api('resv.status', terakhir).then(function (r) { var sama = JSON.stringify(langkah === 'hasil' ? hasil : akhir) === JSON.stringify(r); akhir = r; if (langkah === 'awal' && !sama) return gambar(true); if (langkah === 'hasil') hasil = r; if (langkah === 'hasil' && !(diam && sama)) { gambar(true); var c = $('[data-a=cek]'); if (c) c.textContent = 'Masih menunggu. Periksa lagi'; } },
+      function (e) { if (e.code === 'NOT_FOUND') { terakhir = akhir = null; simpan(LS, 'mdc_resv_akhir', null); } if (langkah !== 'hasil') { if (langkah === 'awal' && !terakhir) gambar(true); return; } if (!diam || !hasil) { if (e.code === 'NOT_FOUND') return ke('awal', true); pesanAtas = { j: 'merah', t: e.message, ulang: true }; gambar(true); } });
+  }
+  setInterval(function () { pantauStatus(); }, 5000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) return; mulaiPantau = Date.now(); pantauStatus(true); if (langkah === 'waktu' && basi(slot[kunciSlot()])) ambilSlot(S.dokter); });
 
   /* ---------------- Peristiwa ---------------- */
   var AKSI = {
@@ -310,11 +328,11 @@
     lanjut: lanjut, mundur: function () { if (!sibuk) { var u = urut(), i = u.indexOf(langkah); if (dariRingkas) { dariRingkas = false; if (S.jam && S.dokter) return ke('ringkas', true); } ke(i > 0 ? u[i - 1] : 'awal', true); } },
     ubah: function (b) { dariRingkas = langkah === 'ringkas'; ke(b.getAttribute('data-ke')); },
     muat: function () { pesanAtas = null; if (langkah === 'hasil') { gambar(true); return cekStatus(); } gambar(true); if (langkah === 'waktu') ambilSlot(S.dokter); else ambilOpsi(); },
-    cek: function () { cekStatus(); }, statusAkhir: function () { hasil = null; ke('hasil'); cekStatus(); },
+    cek: function () { cekStatus(); }, statusAkhir: function () { mulaiPantau = Date.now(); hasil = akhir; ke('hasil'); cekStatus(!!hasil); },
     lagi: function () { hasil = null; ke('awal'); }
   };
   akar.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-a]'); if (b) { if (!b.disabled) AKSI[b.getAttribute('data-a')](b); return; }
+    var b = e.target.closest('[data-a]'); if (b) { if (b.tagName === 'A') e.preventDefault(); if (!b.disabled) AKSI[b.getAttribute('data-a')](b); return; }
     b = e.target.closest('[data-r]'); if (!b || b.disabled) return;
     var k = b.getAttribute('data-r'), v = b.getAttribute('data-v'); if (S[k] !== v && k === 'dokter') { S.jam = ''; }
     if (k === 'tanggal' && S.tanggal !== v) S.jam = '';
@@ -330,5 +348,5 @@
 
   // Muat ulang di tengah pengisian: isian tetap ada, mulai lagi dari langkah terakhir yang tercatat di riwayat
   var h = history.state && history.state.l; if (h && h !== 'hasil' && S.tipe && urut().indexOf(h) >= 0 && (h !== 'waktu' || S.dokter) && (h !== 'ringkas' || (S.jam && opsi))) langkah = h;
-  ke(langkah, true); ambilOpsi();
+  ke(langkah, true); ambilOpsi(); pantauStatus(true);
 })();

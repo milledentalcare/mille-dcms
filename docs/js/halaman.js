@@ -32,7 +32,14 @@
    * GRAFIK SVG (tanpa pustaka)
    * ===================================================================== */
   /* v2.1.0: warna kategori BAWAAN ditampilkan dalam palet baru; warna yang dipilih Owner sendiri tetap dipakai apa adanya. */
-  var PAI = { '#4E7A93': '#3F6F6C', '#2F5DA8': 'var(--pai-kopi)', '#3E8E6E': '#86AFA6', '#D9825B': '#D98E4E', '#5FAE8F': '#B5C7BE', '#E9B949': '#E8C9A0', '#8A6FB0': '#24474A', '#B8CAD6': '#EFE3D0' };
+  var PAI = { '#4E7A93': '#3F6F6C', '#2F5DA8': 'var(--pai-kopi)', '#3E8E6E': '#86AFA6', '#D9825B': '#D98E4E', '#5FAE8F': '#B5C7BE', '#E9B949': '#E8C9A0', '#526878': '#3F6F6C', '#1D5FBF': 'var(--pai-kopi)', '#1B7A4B': '#86AFA6', '#B3362B': '#D98E4E', '#0F6B78': '#B5C7BE', '#7A4A9E': '#E8C9A0', '#8A6FB0': '#24474A', '#B8CAD6': '#EFE3D0' };
+  /* v2.6.0: warna kategori untuk tulisan & tombol di rekam medis. Warna muda pilihan Owner digelapkan sampai terbaca (kontras 4,5:1 dengan putih). */
+  function warnaPekat(w) {
+    var m = /^#([0-9a-f]{6})$/i.exec(String(w || '').trim()) || [0, '526878'], c = [0, 2, 4].map(function (i) { return parseInt(m[1].substr(i, 2), 16); });
+    var terang = function () { var l = c.map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; };
+    while (1.05 / (terang() + .05) < 4.5) c = c.map(function (v) { return Math.floor(v * .94); });
+    return 'rgb(' + c.join(',') + ')';
+  }
   function warnaPai(w) { return PAI[String(w || '').toUpperCase()] || w; }
   var Grafik = {
     area: function (data, seri) {
@@ -82,6 +89,7 @@
     render: function (ctx) {
       return Q('dash.data', {}).then(function (d) {
         if (ctx.basi()) return;
+        if (d.resv && W.InboxWA) InboxWA.tpl(d.resv.tpl);
         var s = d.stat, me = Sesi.me;
         var belum = (d.status['Terjadwal'] || 0), selisihKunj = s.kunjungan_hari_ini - s.kunjungan_kemarin;
         var delta = function (v, teks) { return v === 0 ? '' : '<span class="delta ' + (v > 0 ? 'naik' : 'turun') + '">' + (v > 0 ? '▲ ' : '▼ ') + Math.abs(v) + (teks || '') + '</span>'; };
@@ -138,14 +146,14 @@
     fab: function () { return bisa(['owner', 'admin']) ? { ikon: 'plus', label: 'Tambah Jadwal', aksi: function () { Form.jadwal({ tanggal: stJadwal().tgl }); } } : null; },
     render: function (ctx) {
       var h = stJadwal(); if (ctx.q.tgl) h.tgl = ctx.q.tgl;
-      if (ctx.q.status) { h.tampil = 'board'; h.kolom = Math.max(0, STATUS.indexOf(ctx.q.status)); }
+      if (ctx.q.status && !ctx.diam) { h.tampil = 'board'; h.kolom = Math.max(0, STATUS.indexOf(ctx.q.status)); }
       var key = { tgl: h.tgl };
       return Q('jadwal.list', key).then(function (r) {
         if (ctx.basi()) return;
         var items = r.items.filter(function (j) { return !h.dokter || j.dokter_id === h.dokter; });
         var aktif = items.filter(function (j) { return j.status !== 'Batal'; });
         var hadir = aktif.filter(function (j) { return j.status !== 'Terjadwal'; }).length;
-        var hariIni = h.tgl === F.hariIni();
+        var hariIni = h.tgl === F.hariIni(), pindah = ikutiPindah(aktif, h, ctx);
         ctx.el.innerHTML =
           '<div class="hal-head"><div><div class="h1">Jadwal</div><div class="sub">' + esc(F.hariPanjang(h.tgl)) + (hariIni ? ' • hari ini' : '') + '</div></div>' +
           '<div class="seg" role="tablist">' + [['board', 'kanban', 'Board'], ['list', 'list', 'List'], ['kalender', 'calendar', 'Kalender']].map(function (t) { return '<button data-tampil="' + t[0] + '" class="' + (h.tampil === t[0] ? 'aktif' : '') + '" role="tab">' + ik(t[1], 'k') + t[2] + '</button>'; }).join('') + '</div></div>' +
@@ -181,6 +189,7 @@
           if (k) {
             if (h.kolom && k.clientWidth) k.scrollLeft = h.kolom * k.clientWidth;
             k.addEventListener('scroll', M.debounce(function () { if (!k.clientWidth) return; var i = Math.round(k.scrollLeft / k.clientWidth); h.kolom = i; $$('[data-kol]', ctx.el).forEach(function (x, j) { x.classList.toggle('aktif', j === i); }); }, 80), { passive: true });
+            sorotKartu(ctx.el, h, pindah);
             pasangSeret(ctx.el, cari, key);
             pasangGeser(ctx.el, cari, key);
           }
@@ -190,11 +199,29 @@
       });
     }
   });
+  /* v2.6.0: status pasien berubah (di layar ini atau di perangkat lain) → papan pindah ke tab status barunya dan kartunya disorot.
+     Dibandingkan dengan yang terakhir tampil di layar; catatan lebih dari 10 menit diabaikan supaya tidak melompat karena perubahan lama. */
+  function ikutiPindah(items, h, ctx) {
+    var kini = Date.now(), lama = h.peta && h.peta.tgl === h.tgl && kini - h.peta.t < 600000 ? h.peta.st : {}, st = {}, baru = null;
+    items.forEach(function (j) { st[j.id] = j.status; if (lama[j.id] && lama[j.id] !== j.status && (!baru || String(j.diubah) >= String(baru.diubah))) baru = j; });
+    h.peta = { tgl: h.tgl, t: kini, st: st };
+    if (!baru || h.tampil !== 'board' || (ctx.q.status && !ctx.diam)) return false;
+    h.kolom = STATUS.indexOf(baru.status); h.sorot = { id: baru.id, sampai: kini + 6000 };
+    if (baru.oleh && baru.oleh !== Sesi.me.nama) UI.toast(baru.oleh + ' memindahkan ' + baru.pasien + ' ke ' + baru.status, 'info');
+    return true;
+  }
+  function disorot(j) { var s = stJadwal().sorot; return !!s && s.id === j.id && s.sampai > Date.now(); }
+  function sorotKartu(el, h, pindah) {
+    var k = $('.kartu-ant.sorot', el); if (!k) return;
+    setTimeout(function () { k.classList.remove('sorot'); }, Math.max(0, h.sorot.sampai - Date.now()));
+    if (!pindah) return;
+    var r = k.getBoundingClientRect(); if (r.top < 90 || r.bottom > W.innerHeight - 90) W.scrollTo({ top: W.scrollY + r.top - Math.max(90, (W.innerHeight - r.height) / 2) });
+  }
   function kartuAntrean(j) {
     var t = telat(j), g = GAYA_STATUS[j.status] || {};
     var kunci = j.status === 'Selesai';                                              // v1.5.0: Selesai terkunci
     var sejak = !kunci && j.status !== 'Terjadwal' && j.tanggal === F.hariIni() && j.diubah ? String(j.diubah).slice(11, 16) : '';
-    return '<article class="kartu-ant ' + (g.k || '') + (kunci ? ' terkunci' : '') + '" draggable="' + (kunci ? 'false' : 'true') + '" data-jadwal="' + esc(j.id) + '">' +
+    return '<article class="kartu-ant ' + (g.k || '') + (kunci ? ' terkunci' : '') + (disorot(j) ? ' sorot' : '') + '" draggable="' + (kunci ? 'false' : 'true') + '" data-jadwal="' + esc(j.id) + '">' + (disorot(j) ? '<span class="tanda-pindah">Baru dipindah ke sini</span>' : '') +
       '<div class="baris antara"><span class="ant-jam num">' + esc(j.jam) + '</span>' + pilStatus(j.status) + '</div>' +
       '<div class="baris" style="align-items:flex-start"><span class="no-ant" title="No. antrean">' + j.no_antrean + '</span><div class="grow" style="min-width:0"><div class="judul">' + esc(j.pasien) + '</div><div class="ringkas trunc">' + esc(j.jenis || '-') + (namaTindakan(j.tindakan_id) && namaTindakan(j.tindakan_id) !== j.jenis ? ' · ' + esc(namaTindakan(j.tindakan_id)) : '') + '</div>' + (j.catatan ? '<div class="ringkas trunc">' + esc(j.catatan) + '</div>' : '') + '</div></div>' +
       (t || j.alergi || sejak ? '<div class="baris wrap">' + (t ? '<span class="badge merah">' + ik('clock', 'k') + 'Terlambat ' + menitTelat(j) + ' mnt</span>' : '') + (sejak ? '<span class="badge">' + ik('clock', 'k') + 'sejak ' + esc(sejak) + '</span>' : '') + (j.alergi ? '<span class="badge merah" title="Alergi: ' + esc(j.alergi) + '">' + ik('triangle-alert', 'k') + 'Alergi</span>' : '') + '</div>' : '') +
@@ -265,7 +292,7 @@
       return;
     }
     var k = Data.kunci('jadwal.list', key), e = Data.c[k], lama = j.status;
-    if (e) { e.d.items.forEach(function (x) { if (x.id === j.id) { x.status = status; x.diubah = F.hariIni() + ' ' + F.jamKini(); } }); e.tulis = false; Router.tampilkan(true); }
+    if (e) { e.d.items.forEach(function (x) { if (x.id === j.id) { x.status = status; x.diubah = F.hariIni() + ' ' + F.jamKini(); x.oleh = Sesi.me.nama; } }); e.tulis = false; Router.tampilkan(true); }
     T('jadwal.status', { id: j.id, status: status }, { diam: true, sesudah: [['jadwal.list', key]] }).then(function () {
       UI.toast(j.pasien + ': ' + status);
     }).catch(function (er) {
@@ -517,9 +544,9 @@
       (rincianAwal || []).forEach(function (r) { if (r && r.id) harga[r.id] = Number(r.harga) || 0; });
       (kode || []).forEach(function (k) { if (!pilih[k]) { pilih[k] = 1; urut.push(k); } });
       var kat = master().kategori;
-      wadah.innerHTML = '<span class="lbl">Tindakan (dari master)</span><div class="tumpuk s" style="margin-top:6px">' + kat.map(function (k) {
+      wadah.innerHTML = '<span class="lbl">Tindakan (dari master)</span><div class="kat-tdk">' + kat.map(function (k) {
         var t = master().tindakan.filter(function (x) { return x.kategori_id === k.id; }); if (!t.length) return '';
-        return '<div><div class="muted kecil tebal" style="margin-bottom:4px">' + esc(k.nama) + '</div><div class="baris wrap">' + t.map(function (x) { return '<button type="button" class="chip ' + (pilih[x.id] ? 'aktif' : '') + '" data-t="' + esc(x.id) + '">' + esc(x.nama) + '</button>'; }).join('') + '</div></div>';
+        return '<div style="--kt:' + warnaPekat(k.warna) + '"><div class="kat-nama"><i></i>' + esc(k.nama) + '</div><div class="baris wrap">' + t.map(function (x) { return '<button type="button" class="chip ' + (pilih[x.id] ? 'aktif' : '') + '" data-t="' + esc(x.id) + '">' + esc(x.nama) + '</button>'; }).join('') + '</div></div>';
       }).join('') + '</div><div class="rincian-tdk" id="rTdk"></div><input type="hidden" name="tindakan_kode"><input type="hidden" name="rincian_tindakan">';
       var kotak = $('#rTdk', wadah);
       function sinkron() {
@@ -721,9 +748,10 @@
             tgl_tindakan: f.tgl_tindakan || '', dokter_id: f.dokter_id === '__lain' ? '' : (f.dokter_id || ''), dokter_nama_tertulis: f.dokter_id === '__lain' ? f.dokter_nama_tertulis : '',
             keluhan: f.keluhan, objektif: f.objektif || '', diagnosa: f.diagnosa, rincian_tindakan: JSON.parse(f.rincian_tindakan || '[]'), tindakan: f.tindakan, tindakan_kode: (f.tindakan_kode || '').split(',').filter(Boolean), gigi: f.gigi, catatan: f.catatan, sumber: f.sumber, lampiran: JSON.parse(f.lampiran || '[]') };
           if (resep) data.resep = resep.nilai();                                // v2.0.0: resep tersimpan bersama rekam medis (1 panggilan)
-          UI.kirim(btn, api.body, function () { return T('rm.simpan', { data: data }, { sesudah: [['pasien.get', { id: p.id }], ['inv.list', {}]] }); }).then(function (r) {
+          UI.kirim(btn, api.body, function () { return T('rm.simpan', { data: data }, { sesudah: [['pasien.get', { id: p.id }], ['inv.list', {}]].concat(Router.saatIni.id === 'jadwal' ? [['jadwal.list', { tgl: stJadwal().tgl }]] : []) }); }).then(function (r) {
             api.tutup(); UI.toast(r && r.ke_kasir ? 'Rekam medis tersimpan. ' + p.nama + ' menunggu kasir.' : lama ? 'Riwayat lama tersimpan.' : data.resep && data.resep.item.length ? 'Rekam medis & resep tersimpan.' : 'Rekam medis tersimpan.');
-            if (Router.saatIni.id === 'pasien' && Router.saatIni.param[0] === p.id) Router.muatUlang(); else Router.ke('#/pasien/' + p.id);
+            if (Router.saatIni.id === 'pasien' && Router.saatIni.param[0] === p.id) Router.muatUlang(); else if (r && r.ke_kasir && Router.saatIni.id === 'jadwal') Router.tampilkan(true);   // v2.6.0: tetap di papan, pindah ke Menunggu Kasir
+            else Router.ke('#/pasien/' + p.id);
           }).catch(function () { });
         } }],
         saatBuka: function (b) {

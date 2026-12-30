@@ -71,7 +71,7 @@ const k1 = ok(S.post('resv.konfirmasi', { id: r1.id, app_url: 'https://contoh.ap
 cek('pasien baru dibuat lengkap', sel('Pasien', k1.pasien_id, 'nama') === 'Siti Aminah' && sel('Pasien', k1.pasien_id, 'wa') == '6281270001111' && sel('Pasien', k1.pasien_id, 'alamat') === 'Jl. Melati 5' && /^RM-/.test(sel('Pasien', k1.pasien_id, 'no_rm')));
 cek('"Tidak ada" tidak menjadi peringatan alergi', sel('Pasien', k1.pasien_id, 'alergi') === '');
 cek('jadwal dibuat', sel('Jadwal', k1.jadwal_id, 'jam') === '09:00' && sel('Jadwal', k1.jadwal_id, 'status') === 'Terjadwal' && +sel('Jadwal', k1.jadwal_id, 'durasi') === 30);
-cek('mode semi: tautan wa.me ke pasien', k1.wa.mode === 'semi' && k1.wa.url.startsWith('https://wa.me/6281270001111?text=') && /dikonfirmasi/.test(decodeURIComponent(k1.wa.url)));
+cek('mode semi: tautan wa.me ke pasien', k1.wa.mode === 'semi' && k1.wa.url.startsWith('https://wa.me/6281270001111?text=') && /\*Dikonfirmasi\*/.test(decodeURIComponent(k1.wa.url)));
 cek('konfirmasi kedua kali ditolak', S.post('resv.konfirmasi', { id: r1.id }, TA).error.code === 'SUDAH_DIPROSES' && S.post('resv.tolak', { id: r1.id }, TA).error.code === 'SUDAH_DIPROSES');
 cek('slot tetap Penuh setelah dikonfirmasi', penuh(slot(D1)).split(' ').includes('09:00'));
 cek('pasien melihat status terbaru', S.post('resv.status', { id: r1.id, kunci: a.kunci }).data.status === 'dikonfirmasi');
@@ -87,17 +87,17 @@ cek('pesan tolak memuat tautan reservasi', /https:\/\/contoh\.app\/reservasi\//.
 ok(kirim(baru({ jam: '10:00' })), 'jam itu bisa dipesan orang lain');
 
 console.log('\n# Pasien lama');
-const L = { tipe: 'lama', wa: '+62 812 9999 8888', tgl_lahir: '1985-01-02' };
+const L = { tipe: 'lama', nama: 'Pasien  MANUAL', wa: '+62 812 9999 8888', tgl_lahir: '1985-01-02' };
 const c1 = S.post('resv.cekPasien', L);
-cek('cocok, tanpa nama atau data apa pun', JSON.stringify(c1.data) === '{"cocok":true}', c1);
+cek('cocok (nama & tanggal lahir), tanpa nama atau data apa pun', JSON.stringify(c1.data) === '{"cocok":true}', c1);
 cek('tidak cocok → dijawab netral', S.post('resv.cekPasien', { ...L, tgl_lahir: '1985-01-03' }).data.cocok === false);
-const r3 = ok(kirim({ ...L, dokter_id: D1, tindakan_id: t0.id, tanggal: tgl(2), jam: '09:00', kunci: kunci() }), 'pasien lama cukup nomor WA & tanggal lahir');
-cek('balasan tidak memuat nama', !/Manual/.test(JSON.stringify(r3)));
+const r3 = ok(kirim({ ...L, dokter_id: D1, tindakan_id: t0.id, tanggal: tgl(2), jam: '09:00', kunci: kunci() }), 'pasien lama cukup nama & tanggal lahir');
+cek('balasan tidak memuat nama', !/Manual/i.test(JSON.stringify(r3)));
 const nP = S.sheets.Pasien.data.length, k3 = ok(S.post('resv.konfirmasi', { id: r3.id }, TA), 'konfirmasi pasien lama');
 cek('memakai data pasien yang ada, tidak membuat dobel', k3.pasien_id === pX && S.sheets.Pasien.data.length === nP);
 cek('jadwal membawa tindakan & durasi khusus', sel('Jadwal', k3.jadwal_id, 'tindakan_id') === t0.id && +sel('Jadwal', k3.jadwal_id, 'durasi') === 90);
 cek('data asal ditolak bila tidak cocok', kirim({ ...L, tgl_lahir: '1970-01-01', dokter_id: D1, jenis: 'Kontrol', tanggal: tgl(2), jam: '11:00', kunci: kunci() }).error.code === 'TIDAK_COCOK');
-let kena = ''; for (let i = 0; i < 8; i++) { const x = S.post('resv.cekPasien', { wa: '081255554444', tgl_lahir: '19' + (60 + i) + '-01-01' }); if (!x.ok) kena = x.error.code; }
+let kena = ''; for (let i = 0; i < 8; i++) { const x = S.post('resv.cekPasien', { nama: 'Orang Lain', tgl_lahir: '19' + (60 + i) + '-01-01' }); if (!x.ok) kena = x.error.code; }
 cek('menebak tanggal lahir dibatasi', kena === 'TERLALU_SERING');
 
 console.log('\n# Pasien baru yang ternyata sudah terdaftar');

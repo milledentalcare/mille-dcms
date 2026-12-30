@@ -139,9 +139,9 @@ console.log('\n# 7. Gaya bahasa & instruksi tambahan');
 cek('admin tidak boleh mengubah gaya bahasa', kode(S.post('integrasi.gaya', { gaya: 'hangat' }, TA)) === 'FORBIDDEN');
 cek('gaya tidak dikenal ditolak', kode(S.post('integrasi.gaya', { gaya: 'galak' }, T)) === 'VALIDATION');
 cek('instruksi > 1000 karakter ditolak', kode(S.post('integrasi.gaya', { gaya: 'hangat', instruksi: 'x'.repeat(1001) }, T)) === 'VALIDATION');
-cek('bawaan: gaya sopan', S.post('integrasi.status', {}, T).data.wa.ai.gaya === 'sopan');
+cek('bawaan: gaya santai & hangat (v2.6.0)', S.post('integrasi.status', {}, T).data.wa.ai.gaya === 'hangat');
 r = ok(S.post('integrasi.gaya', { gaya: 'hangat', instruksi: 'Parkir motor gratis di depan klinik.' }, T), 'owner memilih Santai & hangat + instruksi');
-cek('label gaya', r.label === 'Santai & hangat');
+cek('label gaya', r.label === 'Santai & hangat (bawaan)');
 const stAi = S.post('integrasi.status', {}, T).data.wa.ai;
 cek('status memuat gaya & instruksi', stAi.gaya === 'hangat' && /Parkir motor/.test(stAi.instruksi) && stAi.gaya_pilihan.formal === 'Formal');
 // AI & Fonnte tiruan

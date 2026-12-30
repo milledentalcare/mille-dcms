@@ -400,7 +400,7 @@ function apiAiIsi_(ctx, d) {
 /* ======================= v1.4.0: BUAT TEMPLATE WHATSAPP DENGAN AI ======================= */
 /** d: { tujuan, nada } → { nama, isi, penyedia, model }. Hasil hanya mengisi editor; disimpan lewat wa.templateSimpan. */
 function apiAiTemplateWA_(ctx, d) {
-  var tujuan = aiTeks_(d.tujuan, 600), nada = aiTeks_(d.nada, 40) || 'ramah dan sopan';
+  var tujuan = aiTeks_(d.tujuan, 600), nada = aiTeks_(d.nada, 40) || 'santai dan hangat';
   if (tujuan.length < 5) throw galat_('VALIDATION', 'Tulis dulu tujuan pesannya, mis. "ucapan selamat ulang tahun dan promo scaling".');
   var klinik = ''; DB.all('Pengaturan').forEach(function (r) { if (r.id === 'nama_klinik') klinik = r.nilai; });
   var prompt = 'Anda copywriter klinik gigi "' + (klinik || 'Mille Dental Care') + '" di Indonesia. Buat SATU template pesan WhatsApp untuk pasien.\n' +

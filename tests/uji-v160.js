@@ -114,7 +114,7 @@ aiBalas({ balas: 'Siap Kak, sudah dicatat jam 10 dengan drg. Andi ya (JANJI PALS
 pesan('6281355550002', 'besok saja kak');
 C = S.post('inbox.chat', { nomor: '6281355550002' }, TA).data;
 cek('data lengkap → 1 reservasi "Menunggu konfirmasi staf"', C.reservasi.length === 1 && C.reservasi[0].status === 'Menunggu konfirmasi staf' && C.reservasi[0].tanggal === besok && C.reservasi[0].nama === 'Sinta Dewi', C.reservasi);
-cek('balasan konfirmasi dari server (tanpa janji jam/dokter dari AI)', /Menunggu konfirmasi staf/.test(TERKIRIM[n0].message) && !/JANJI PALSU/.test(TERKIRIM[n0].message), TERKIRIM[n0]);
+cek('balasan konfirmasi dari server (tanpa janji jam/dokter dari AI)', /Status: \*Menunggu konfirmasi\*/.test(TERKIRIM[n0].message) && !/JANJI PALSU/.test(TERKIRIM[n0].message), TERKIRIM[n0]);
 cek('draf dikosongkan setelah reservasi dibuat', !C.kontak.draf);
 cek('AI tidak membuat jadwal / pasien / RM / tagihan', snapshot() === before);
 cek('badge reservasi menunggu = 1', S.post('inbox.notif', {}, TA).data.reservasi === 1);
@@ -135,7 +135,7 @@ console.log('\n# 7. AI gagal → balasan sopan + diteruskan ke staf');
 FAKE[':generateContent'] = () => ({ code: 500, body: { error: { message: 'down' } } });
 n0 = TERKIRIM.length;
 pesan('6281377770003', 'halo ada orang?', 'Tono');
-cek('AI gagal → balasan "akan dibalas staf"', TERKIRIM.length === n0 + 1 && /dibalas staf/.test(TERKIRIM[n0].message), TERKIRIM[n0]);
+cek('AI gagal → balasan "akan dibalas staf"', TERKIRIM.length === n0 + 1 && /staf kami balas/.test(TERKIRIM[n0].message), TERKIRIM[n0]);
 pesan('6281377770003', 'halo lagi');
 cek('balasan cadangan tidak diulang dalam 6 jam', TERKIRIM.length === n0 + 1);
 L = S.post('inbox.list', {}, TA).data;

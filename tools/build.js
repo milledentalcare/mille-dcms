@@ -15,7 +15,7 @@ const tulis = (p, s) => fs.writeFileSync(path.join(R, p), s);
 const logika = baca('shared/logika.js');
 const VERSI = (logika.match(/CC\.VERSI = '([^']+)'/) || [])[1];
 // Versi aset frontend. Rilis yang hanya mengubah tampilan menaikkan nomor ini saja; logika & backend tetap memakai VERSI.
-const VERSI_ASET = '2.5.0';
+const VERSI_ASET = '2.6.0';
 const kepala = '/* SALINAN OTOMATIS dari shared/logika.js — JANGAN DIEDIT. Jalankan: node tools/build.js */\n';
 tulis('backend/Logika.gs', kepala + logika);
 tulis('docs/js/logika.js', kepala + logika);

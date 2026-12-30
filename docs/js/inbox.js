@@ -21,7 +21,7 @@
   }
   function badgeResv(s) { return '<span class="badge ' + (s === MENUNGGU ? 'kuning' : s === 'Dikonfirmasi' ? 'hijau' : 'lama') + '">' + esc(s) + '</span>'; }
   function isTg(n) { return /^tg:/.test(String(n || '')); }                                 // v1.7.0: kontak Telegram
-  function labelNomor(n) { return isTg(n) ? 'Telegram' : F.wa(n); }
+  function labelNomor(n) { return !n ? 'Tanpa nomor WhatsApp' : isTg(n) ? 'Telegram' : F.wa(n); }
   function namaKontak(k) { return k.nama || (k.pasien && k.pasien.nama) || labelNomor(k.nomor); }
 
   function bannerStatus(st) {
@@ -48,7 +48,7 @@
     muat: function () { return [['resv.list', {}]]; },
     render: function (ctx) {
       var h = ctx.hst();
-      return Q('resv.list', {}, { ttl: 10000 }).then(function (d) {
+      return Q('resv.list', {}, { ttl: 10000 }).then(function (d) { TPL = d.tpl || TPL;
         if (ctx.basi()) return;
         var isi = { tunggu: [], jadi: [], tolak: [] }, hari = F.hariIni();
         d.items.forEach(function (r) { isi[r.status === MENUNGGU ? 'tunggu' : r.status === 'Dikonfirmasi' ? 'jadi' : 'tolak'].push(r); });
@@ -75,7 +75,7 @@
   /* ---------------- Daftar percakapan ---------------- */
   function renderDaftar(ctx) {
     var h = ctx.hst(); if (ctx.q.tab === 'resv') { location.replace('#/reservasi'); return Promise.resolve(); }   // v2.4.0: pindah ke menu Reservasi
-    return Q('inbox.list', {}, { ttl: 0 }).then(function (d) {
+    return Q('inbox.list', {}, { ttl: 0 }).then(function (d) { TPL = d.tpl || TPL;
       if (ctx.basi()) return;
       var menunggu = d.reservasi.filter(function (r) { return r.status === MENUNGGU; }).length;
       var belum = d.kontak.filter(function (k) { return k.belum > 0; }).length;
@@ -106,8 +106,9 @@
   /* v2.2.0: halaman reservasi online untuk pasien (docs/reservasi/) */
   function alamatApp() { return location.origin + location.pathname; }
   function tautanResv() { return alamatApp().replace(/[^\/]*$/, '') + 'reservasi/'; }
+  var TPL = {};                                                                     // v2.6.0: isi tombol Chat & Kirim tautan dari template WhatsApp
   function kartuTautan() {
-    return '<section class="kartu tumpuk s" style="margin-bottom:12px"><div class="baris antara wrap"><div class="grow" style="min-width:200px"><b>Tautan reservasi untuk pasien</b><div class="muted kecil" style="overflow-wrap:anywhere">' + esc(tautanResv()) + '</div></div><div class="baris wrap"><a class="btn ghost kecil" href="' + esc(tautanResv()) + '" target="_blank" rel="noopener">' + ik('external-link', 'k') + 'Lihat</a><a class="btn ghost kecil" href="https://wa.me/?text=' + encodeURIComponent('Reservasi di ' + Sesi.boot.klinik.nama + ' bisa lewat tautan ini: ' + tautanResv()) + '" target="_blank" rel="noopener">' + ik('message-circle', 'k') + 'Kirim lewat WA</a><button class="btn kecil" data-salin-resv>' + ik('copy', 'k') + 'Salin tautan</button></div></div></section>';
+    return '<section class="kartu tumpuk s" style="margin-bottom:12px"><div class="baris antara wrap"><div class="grow" style="min-width:200px"><b>Tautan reservasi untuk pasien</b><div class="muted kecil" style="overflow-wrap:anywhere">' + esc(tautanResv()) + '</div></div><div class="baris wrap"><a class="btn ghost kecil" href="' + esc(tautanResv()) + '" target="_blank" rel="noopener">' + ik('external-link', 'k') + 'Lihat</a><a class="btn ghost kecil" href="https://wa.me/?text=' + encodeURIComponent(CC.isiPesan((TPL.bagi || CC.tplBawaan('resv_bagi')), { nama_klinik: Sesi.boot.klinik.nama, link_reservasi: tautanResv(), link_maps: Sesi.boot.klinik.maps || '' })) + '" target="_blank" rel="noopener">' + ik('message-circle', 'k') + 'Kirim lewat WA</a><button class="btn kecil" data-salin-resv>' + ik('copy', 'k') + 'Salin tautan</button></div></div></section>';
   }
   function salinTautan() {
     (navigator.clipboard ? navigator.clipboard.writeText(tautanResv()) : Promise.reject()).then(function () { UI.toast('Tautan reservasi disalin.'); }, function () { UI.toast('Belum bisa menyalin otomatis. Tekan lama tautannya untuk menyalin.', 'info'); });
@@ -117,7 +118,8 @@
   function depan(n) { return String(n || 'pasien').split(' ')[0]; }
   function tombolChat(r) {
     if (isTg(r.nomor)) return '<a class="btn ghost" href="#/inbox/' + encodeURIComponent(r.nomor) + '" aria-label="Buka chat Telegram">' + ik('send') + 'Chat</a>';
-    return '<a class="btn ghost" href="https://wa.me/' + esc(r.nomor) + '?text=' + encodeURIComponent('Halo ' + depan(r.nama) + ', kami dari ' + Sesi.boot.klinik.nama + ', tentang reservasi Anda.') + '" target="_blank" rel="noopener" aria-label="Chat WhatsApp ' + esc(depan(r.nama)) + '">' + ik('message-circle') + 'Chat</a>';
+    if (!r.nomor) return '';                                                        // v2.6.0: pasien lama tanpa nomor; statusnya dilihat di halaman reservasi
+    return '<a class="btn ghost" href="https://wa.me/' + esc(r.nomor) + '?text=' + encodeURIComponent(CC.isiPesan(TPL.chat || CC.tplBawaan('resv_chat'), { nama: depan(r.nama), nama_klinik: Sesi.boot.klinik.nama, link_maps: Sesi.boot.klinik.maps || '', link_reservasi: tautanResv() })) + '" target="_blank" rel="noopener" aria-label="Chat WhatsApp ' + esc(depan(r.nama)) + '">' + ik('message-circle') + 'Chat</a>';
   }
   function kakiKartu(r, isi, baca) { return baca ? '<div class="muted kecil">Menunggu konfirmasi Admin.</div>' : PROSES[r.id] ? '<div class="resv-proses" role="status"><i class="putar-k"></i>' + esc(PROSES[r.id]) + '</div>' : '<div class="resv-tombol">' + isi + '</div>'; }
   function sesudahProses(r) {
@@ -129,8 +131,10 @@
   function kartuOnline(r, diChat, ringkas, baca) {
     var lewat = r.tanggal < F.hariIni(), baris = function (l, v) { return v ? '<div><dt>' + l + '</dt><dd>' + esc(v) + '</dd></div>' : ''; };
     var data = baris('Keluhan', r.keluhan) + baris('Alergi / kondisi medis', r.alergi) + baris('Tanggal lahir', r.tgl_lahir ? F.tgl(r.tgl_lahir) : '') + baris('Jenis kelamin', r.jk === 'P' ? 'Perempuan' : r.jk === 'L' ? 'Laki-laki' : '') + baris('Alamat', r.alamat) + (r.ada_nik ? baris('NIK', 'Sudah diisi') : '');
-    return '<article class="kartu tumpuk s resv-kartu" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(labelNomor(r.nomor)) + ' · dikirim ' + esc(jam(r.waktu)) + '</div></div><div class="baris wrap" style="gap:6px"><span class="badge biru">' + (r.tipe_pasien === 'Chat' ? 'Dari chat' : 'Pasien ' + esc(r.tipe_pasien)) + '</span>' + (ringkas ? '' : badgeKartu(r)) + '</div></div>' +
+    return '<article class="kartu tumpuk s resv-kartu" data-resv-kartu="' + esc(r.id) + '"><div class="baris antara wrap"><div style="min-width:0"><b>' + esc(r.nama) + '</b><div class="muted kecil">' + esc(labelNomor(r.nomor)) + (r.wa_dari_data && r.nomor ? ' (dari data klinik)' : '') + ' · dikirim ' + esc(jam(r.waktu)) + '</div></div><div class="baris wrap" style="gap:6px"><span class="badge biru">' + (r.tipe_pasien === 'Chat' ? 'Dari chat' : 'Pasien ' + esc(r.tipe_pasien)) + '</span>' + (ringkas ? '' : badgeKartu(r)) + '</div></div>' +
       '<div class="ib-jam">' + ik('calendar-clock') + '<span><b>' + esc(F.hariPanjang(r.tanggal)) + ', ' + esc(r.jam) + '</b><br>' + esc(r.dokter) + ' · ' + esc(r.keperluan) + (r.durasi ? ' · ' + r.durasi + ' menit' : '') + '</span></div>' +
+      (r.wa_beda ? '<div class="banner kuning">' + ik('info') + '<span>Nomor WA beda dari data klinik (' + esc(F.wa(r.wa_beda)) + '). Data lama tidak diubah.</span></div>' : '') +
+      (r.mirip && r.mirip.length ? '<div class="banner kuning">' + ik('triangle-alert') + '<span>Tanggal lahir sama, nama mirip dengan ' + r.mirip.map(function (p) { return '<b>' + esc(p.nama) + '</b> (' + esc(p.no_rm) + ')'; }).join(', ') + '. Cek dulu agar data tidak dobel.</span></div>' : '') +
       (data ? (ringkas ? '<details class="resv-data"><summary>Lihat data pasien</summary><dl class="ib-data">' + data + '</dl></details>' : '<dl class="ib-data">' + data + '</dl>') : '') +
       (r.status === MENUNGGU ? (lewat && !baca ? '<div class="banner kuning">' + ik('info') + '<span>Tanggalnya sudah lewat. Tekan Tolak, pasien otomatis diminta memilih jam baru.</span></div>' : '') +
         kakiKartu(r, tombolChat(r) + '<button class="btn ghost" data-ol-tolak="' + esc(r.id) + '">' + ik('x') + 'Tolak</button>' + (lewat ? '' : '<button class="btn utama" data-ol-ok="' + esc(r.id) + '">' + ik('check') + 'Konfirmasi</button>'), baca)
@@ -141,6 +145,7 @@
   function selesaiOnline(r, h, judul) {
     var w = h.wa || {}, n = depan(r.nama);
     if (w.terkirim) return UI.toast(judul + '. ' + n + ' sudah dikabari lewat ' + (isTg(r.nomor) ? 'Telegram' : 'WhatsApp') + (w.contoh ? ' (contoh)' : '') + '.');
+    if (w.alasan === 'tanpa_nomor') return UI.toast(judul + '. ' + n + ' tidak punya nomor WhatsApp, jadi statusnya terlihat di halaman reservasi.', 'info');
     var sebab = w.galat ? 'Pesan otomatis belum terkirim (' + esc(w.galat) + ').' : w.alasan === 'optout' ? esc(n) + ' memilih tidak menerima pesan otomatis.' : 'WhatsApp otomatis belum aktif.' + (Sesi.me.peran === 'owner' ? ' Aktifkan di menu Integrasi, bagian WhatsApp.' : '');
     UI.sheet({ judul: judul, isi: '<div class="tumpuk"><div>' + sebab + ' Tekan tombol di bawah, pesannya sudah terisi, tinggal kirim.</div>' +
       (w.url ? '<a class="btn hijau" style="width:100%" href="' + esc(w.url) + '" target="_blank" rel="noopener" data-tutup>' + ik('message-circle') + 'Kabari ' + esc(n) + ' lewat WhatsApp</a>' : '<a class="btn" style="width:100%" href="#/inbox/' + encodeURIComponent(r.nomor) + '" data-tutup>' + ik('send') + 'Buka chat ' + esc(n) + '</a>') + '</div>', tombol: [{ label: 'Tutup', kelas: 'ghost', aksi: 'tutup' }] });
@@ -303,7 +308,7 @@
 
   /* ---------------- Angka merah di menu (pesan belum dibaca + reservasi menunggu) ---------------- */
   var InboxWA = W.InboxWA = {
-    _n: null, kartu: kartuResv, pasang: pasangAksiResv, salin: function () { salinTautan(); },                 // v2.3.0: dipakai kartu reservasi di Overview
+    _n: null, tpl: function (t) { TPL = t || TPL; }, kartu: kartuResv, pasang: pasangAksiResv, salin: function () { salinTautan(); },                 // v2.3.0: dipakai kartu reservasi di Overview
     pantau: function () {
       this._n = this._r = null;                                         // v2.0.0: denyutnya digabung di Shell.pantau
       var ada = function (id) { return !!(Sesi.boot && Sesi.boot.menu.some(function (m) { return m.id === id; })); };

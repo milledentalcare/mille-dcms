@@ -689,3 +689,29 @@ body:has(.login-wrap)::before { height: 38vh; } body:has(.login-wrap)::after { h
 .db-sql { width: 100%; min-height: 120px; font-family: "Source Code Pro", monospace; font-size: 12px; white-space: pre; }
 /* v2.5.0: keterangan di kartu antrean saat langkah berikutnya milik peran lain */
 .ant-tunggu { min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 10px; border-radius: 12px; background: var(--subtle); color: var(--text); font-size: 13px; font-weight: 600; }
+/* ---------- v2.6.0: kategori tindakan di rekam medis ---------- */
+.kat-tdk { display: grid; gap: 18px; margin-top: 8px; }
+.kat-nama { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 16px; line-height: 22px; font-weight: 700; font-style: italic; color: var(--kt); }
+.kat-nama i { width: 12px; height: 12px; border-radius: 50%; background: var(--kt); flex: none; }
+.kat-tdk .baris { gap: 8px; }
+.kat-tdk .chip { min-height: 44px; font-size: 14px; font-weight: 600; border-color: transparent; background: color-mix(in srgb, var(--kt) 16%, #fff); color: #24383A; box-shadow: none; }
+.kat-tdk .chip.aktif { background: var(--kt); color: #fff; }
+@media (min-width: 900px) { .kat-tdk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 28px; } }
+[data-tema="gelap"] .kat-nama { color: color-mix(in srgb, var(--kt) 45%, #fff); }
+[data-tema="gelap"] .kat-nama i { background: color-mix(in srgb, var(--kt) 60%, #fff); }
+[data-tema="gelap"] .kat-tdk .chip:not(.aktif) { background: color-mix(in srgb, var(--kt) 38%, #1D3133); color: #F2F6F4; }
+[data-tema="gelap"] .kat-tdk .chip.aktif { box-shadow: 0 0 0 2px #F2F6F4; }
+/* ---------- v2.6.0: kartu jadwal yang baru berpindah status ---------- */
+.kartu-ant.sorot { outline: 4px solid #D98E4E; outline-offset: 0; background: #FFF6EA; }
+[data-tema="gelap"] .kartu-ant.sorot { background: #4A3526; }
+.tanda-pindah { display: none; align-self: flex-start; border-radius: 99px; padding: 3px 12px; background: #D98E4E; color: #24383A; font-size: 13px; line-height: 18px; font-weight: 700; }
+.kartu-ant.sorot .tanda-pindah { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) { .kartu-ant.sorot { animation: sorot-masuk .45s ease-out; } @keyframes sorot-masuk { from { transform: scale(.96); outline-color: transparent; } } }
+/* ---------- v2.6.0: template pesan WhatsApp & tanda reservasi ---------- */
+.tpl-grup > summary { cursor: pointer; font-weight: 700; font-size: 16px; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.tpl-grup > summary .badge { margin-left: auto; }
+.tpl-satu { padding: 14px 0; border-top: 1px solid var(--border); }
+.tpl-satu label { display: block; font-weight: 700; }
+.tpl-satu textarea { margin-top: 8px; }
+.tpl-isian { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tpl-isian button { border: 0; border-radius: 99px; min-height: 32px; padding: 0 12px; background: var(--subtle); color: var(--text); font-size: 12.5px; cursor: pointer; }

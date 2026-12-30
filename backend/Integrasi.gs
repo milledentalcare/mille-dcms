@@ -74,8 +74,7 @@ function apiUjiWA_(ctx, d) {
   hasil.pesan = 'Token valid. Perangkat ' + (hasil.perangkat || '-') + ' ' + (hasil.status === 'connect' ? 'tersambung' : 'BELUM tersambung (scan QR di dashboard Fonnte)') + '.';
   if (d.kirim_ke) {
     var wa = CC.normWA(d.kirim_ke); if (!wa) throw galat_('VALIDATION', 'Nomor tujuan tes tidak valid (contoh 6281234567890).', { kirim_ke: 'Format 62xxx' });
-    var nama = ''; DB.all('Pengaturan').forEach(function (x) { if (x.id === 'nama_klinik') nama = x.nilai; });
-    var s = fonnte_('send', { target: wa, message: '✅ Tes koneksi WhatsApp dari ' + (nama || 'Mille DCMS') + ' berhasil.', countryCode: '62' });
+    var s = fonnte_('send', { target: wa, message: CC.pesanTpl('uji_wa', {}), countryCode: '62' });
     hasil.terkirim = s.code === 200 && !!s.j.status;
     hasil.pesan += hasil.terkirim ? ' Pesan tes dikirim ke ' + wa + '.' : ' Pesan tes gagal: ' + (s.j.reason || s.j.detail || ('HTTP ' + s.code)) + '.';
   }
@@ -406,6 +405,20 @@ function apiResvProses_(nama, ctx, d) {
   try { kunci_(function () { CC.resvTandaiKabar(w.log_id, h.ok, h.ket); }); } catch (e) { console.error('Status kabar reservasi: ' + e.message); }
   w.terkirim = h.ok; if (!h.ok) w.galat = h.ket;
   return r;
+}
+/** v2.6.0: QRIS sebagai gambar. Lampiran Fonnte hanya ada di paket Super, Advanced, dan Ultra (docs.fonnte.com).
+ *  Paket lain, atau bila lampirannya ditolak: pesan dikirim dengan tautan gambarnya, jadi pasien selalu menerima QRIS. */
+function waKirimGambar_(nomor, pesan, url) {
+  try {
+    var c = CacheService.getScriptCache(), paket = c.get('fonnte_paket');
+    if (paket === null) { paket = String(fonnte_('device').j.package || '-').toLowerCase(); c.put('fonnte_paket', paket, 3600); }
+    if (/super|advanced|ultra/.test(paket)) {
+      var teks = pesan.split('\n').filter(function (b) { return b.trim() !== url; }).join('\n');
+      var s = fonnte_('send', { target: String(nomor), message: teks, url: url, countryCode: '62' });
+      if (s.code === 200 && s.j.status) return { ok: true, ket: '' };
+    }
+  } catch (e) { console.error('Lampiran QRIS: ' + e.message); }
+  return waKirim_(nomor, pesan);
 }
 function waKirim_(nomor, pesan) {
   try { var s = fonnte_('send', { target: String(nomor), message: pesan, countryCode: '62' }), ok = s.code === 200 && !!s.j.status; return { ok: ok, ket: ok ? '' : String(s.j.reason || s.j.detail || ('HTTP ' + s.code)) }; }

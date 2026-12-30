@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.5.0';
+var APP_VERSION = '2.6.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -73,6 +73,7 @@ function doPost(e) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.w) return json_({ ok: true, data: hangatkan_(String(p.w)) });          // ping ringan dari frontend
+  if (p.j) return json_({ ok: true, data: { v: versi_('tab_Jadwal') } });      // v2.6.0: tanda perubahan jadwal; hanya nomor versi dari cache, database tidak dibaca
   return json_({ ok: true, data: { app: 'Mille DCMS API', versi: APP_VERSION } });
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -372,9 +373,7 @@ function kirimAntreanWA_() {
   antre.forEach(function (l, i) {
     if (i) Utilities.sleep(4000 + Math.floor(Math.random() * 4000));
     try {
-      var res = UrlFetchApp.fetch('https://api.fonnte.com/send', { method: 'post', headers: { Authorization: token }, payload: { target: String(l.tujuan), message: String(l.pesan), countryCode: '62' }, muteHttpExceptions: true });
-      var j = {}; try { j = JSON.parse(res.getContentText()); } catch (e) { }
-      hasil[l.id] = res.getResponseCode() === 200 && j.status ? 'Terkirim' : 'Gagal';
+      hasil[l.id] = (l.lampiran ? waKirimGambar_(l.tujuan, String(l.pesan), String(l.lampiran)) : waKirim_(l.tujuan, String(l.pesan))).ok ? 'Terkirim' : 'Gagal';
     } catch (e) { hasil[l.id] = 'Gagal'; }
   });
   kunci_(function () { Object.keys(hasil).forEach(function (id) { if (DB.get('Log_WA', id)) DB.update('Log_WA', id, { status: hasil[id] }); }); });
