@@ -3,11 +3,11 @@
  * - Navigasi: jaringan dulu, cadangan index.html dari cache (offline).
  * - API Google Apps Script TIDAK PERNAH di-cache.
  * Naikkan VERSI setiap rilis (otomatis lewat tools/build.js). */
-const VERSI = '2.8.0';
+const VERSI = '2.9.0';
 const CACHE = 'mdcms-' + VERSI;
 const ASET = [
   './', './index.html', './manifest.json', './css/app.css',
-  './js/config.js', './js/ikon.js', './js/logika.js', './js/inti.js', './js/shell.js', './js/halaman.js', './js/halaman2.js', './js/qr.js', './js/kwitansi.js', './js/halaman3.js', './js/ai-setup.js', './js/integrasi.js', './js/database.js', './js/tanya.js', './js/inbox.js', './js/bendahara.js', './js/praktik.js',
+  './js/config.js', './js/ikon.js', './js/logika.js', './js/inti.js', './js/shell.js', './js/halaman.js', './js/halaman2.js', './js/qr.js', './js/kwitansi.js', './js/halaman3.js', './js/ai-setup.js', './js/integrasi.js', './js/database.js', './js/tanya.js', './js/inbox.js', './js/bendahara.js', './js/praktik.js', './js/analisis.js',
   './icons/mille-192.png', './icons/mille-512.png'
 ];
 

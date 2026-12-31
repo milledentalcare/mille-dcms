@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.8.0
+# Mille Dental Care Management System (MDCMS) v2.9.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.9.0: hari libur klinik, menu Analisis untuk Owner, AI di Analisis, ulang tahun, dan sumber pasien. **`Kode.gs`, `Logika.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.8.0: ganti dokter per tanggal, jadwal hari Minggu, logo baru, tombol cari di HP, dan Master Data tidak berubah saat update. **`Kode.gs`, `Logika.gs`, `Setup.gs`, `Supabase.gs`, dan `docs/` berubah.**
 v2.7.0: uang kas untuk Admin, jumlah tindakan, biaya lab per pasien, BHP, jasa dokter setelah diskon dan lunas, GF per shift, dokter pengganti, menu Jasa Saya, dan status gaji. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.6.0: semua pesan WhatsApp punya template yang bisa diubah (termasuk rekening dan QRIS), papan jadwal pindah sendiri di semua HP, pasien lama dicocokkan dengan nama dan tanggal lahir, status reservasi sama di WhatsApp dan halaman, warna kategori tindakan, dan bahasa santai dan hangat. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `AI.gs`, dan `docs/` berubah.**
@@ -37,7 +38,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama), v2.9.0 (199, sama) |
 
 ## Pemasangan
 
@@ -96,6 +97,17 @@ Untuk data klinik ini pakai berkas tersebut, bukan `jalankanMigrasiPasien`, yang
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.9.0 (hari libur, Analisis, AI, ulang tahun)
+
+1. **Hari libur** disimpan di `Shift_Jasa` sebagai `LBR-<tgl>`, status `libur`. Karena `shiftRentang` membuang shift di hari libur, GF, jam pendaftaran, dan Tim Bertugas ikut sendiri. Aksi `praktik.libur*`.
+2. **Analisis** (`docs/js/analisis.js`, aksi `analisis.*`, hanya Owner). Semua angka dihitung di `shared/logika.js`. Target disimpan di Pengaturan `an_target`.
+3. **AI di Analisis:** `apiAiAnalisis_` di `backend/AI.gs`. Bahannya hanya dari `CC.analisisBahan` (daftar isian tetap, kelompok di bawah 5 disamarkan) dan `CC.bersihTanya`. Jangan menambahkan baris data pasien ke sana.
+4. **Ulang tahun:** `dash.data` bagian `ultah`, aksi `ultah.kirim`. `tim.list` tidak mengirim `tgl_lahir` ke selain Owner dan orangnya sendiri.
+5. **Kolom baru** `tgl_lahir` (Dokter, Pegawai) dan `tahu_dari` (Pasien, Reservasi_WA), dibuat sendiri di Sheets dan Supabase.
+6. **Template WhatsApp baru** `libur`, `ajak_lama`, `ultah_pasien`, `ultah_tim` (total 28).
+
+**Upgrade dari v2.8.0:** tempel ulang `Kode.gs`, `Logika.gs`, `AI.gs` → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`). Jangan jalankan `setupAppEnvironment`. Tidak ada izin baru dan SQL Supabase tidak diulang.
 
 ## Pembaruan v2.8.0 (dokter praktik, hari Minggu, logo)
 

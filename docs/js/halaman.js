@@ -80,6 +80,25 @@
   };
   W.Grafik = Grafik;
 
+  /* v2.9.0: kartu Ulang tahun di Overview. Tim: semua staf. Pasien: Owner dan Admin (server tidak mengirimnya ke peran lain). */
+  function kartuUltah(u) {
+    if (!u) return '';
+    var br = function (nama, ket, kanan) { return '<div class="ul-baris"><div class="grow"><b>' + esc(nama) + '</b><div class="muted kecil">' + ket + '</div></div>' + kanan + '</div>'; };
+    var tombol = function (x, g, i) { return x.sudah ? '<span class="badge hijau">Sudah diucapkan</span>' : x.optout ? '<span class="muted kecil">Menolak WA</span>' : x.wa ? '<button class="btn kecil ghost" data-ucap="' + g + ':' + i + '">Ucapkan</button>' : x.wa === '' ? '<span class="muted kecil">Belum ada nomor WA</span>' : ''; };
+    var tim = u.tim.map(function (x, i) { return br(x.nama + (x.tipe === 'pegawai' ? ' · ' + x.jabatan : ''), x.lagi ? esc(F.hariPanjang(x.tgl).replace(/ \d{4}$/, '')) + ' · siapkan kado' : x.saya ? 'Selamat ulang tahun! 🎉' : 'Hari ini', x.lagi ? '<span class="badge kuning">' + x.lagi + ' hari lagi</span>' : tombol(x, 'tim', i)); }).join('');
+    var a = u.pasien || [], maks = W.HST.ultah ? a.length : 5, pas = a.slice(0, maks).map(function (x, i) { return br(x.nama, 'Hari ini', tombol(x, 'pasien', i)); }).join('') + (a.length > maks ? '<button class="btn teks kecil" data-ultah-semua>Lihat ' + (a.length - maks) + ' lainnya</button>' : '');
+    return '<section class="kartu ul-kartu" aria-label="Ulang tahun"><div class="kartu-head"><h2>Ulang tahun</h2><span class="badge">7 hari ke depan</span></div>' + (tim ? '<div class="muted kecil">Tim klinik</div>' + tim : '') + (pas ? '<div class="muted kecil ul-pasien">Pasien hari ini · ' + a.length + ' orang</div>' + pas : '') + '</section>';
+  }
+  function sheetUcapan(u, b) {
+    var k = b.getAttribute('data-ucap').split(':'), x = u[k[0]][+k[1]]; if (!x) return;
+    UI.sheet({ judul: 'Ucapan ulang tahun', isi: '<div class="tumpuk"><div class="muted kecil">Untuk ' + esc(x.nama) + '</div><div class="jd-pesan">' + esc(x.pesan) + '</div><div class="muted kecil">Isi pesan bisa diubah di WhatsApp, Template.</div></div>',
+      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Kirim WA', ikon: 'send', aksi: function (api, btn) {
+        if (!waOto()) W.open('https://wa.me/' + x.wa + '?text=' + encodeURIComponent(x.pesan), '_blank', 'noopener');      // dibuka di dalam klik supaya tidak diblokir peramban
+        UI.kirim(btn, null, function () { return T('ultah.kirim', { tipe: x.tipe, id: x.id }); }).then(function (r) { api.tutup(); UI.toast(r.mode === 'otomatis' ? 'Ucapan masuk antrean WhatsApp.' : r.mode === 'sudah' ? 'Ucapannya sudah pernah dikirim.' : 'Ucapan dibuka di WhatsApp.'); Router.muatUlang(); }).catch(function () { });
+      } }] });
+    function waOto() { return !!u.otomatis; }
+  }
+
   /* =====================================================================
    * DASHBOARD (F1)
    * ===================================================================== */
@@ -97,7 +116,7 @@
         ctx.el.innerHTML = (((Sesi.boot || {}).badge || {}).praktik && me.peran === 'dokter' ? '<a class="banner kuning pr-banner" href="#/praktik?b=ganti">' + ik('stethoscope') + '<span class="grow">Ada dokter yang minta kamu menggantikan. Lihat dan jawab ya.</span>' + ik('chevron-right', 'k') + '</a>' : '') +
           '<div class="hal-head" style="margin-bottom:12px"><div><div class="h1 sapa-m">' + (me.peran === 'dokter' ? 'Jadwal Saya Hari Ini' : 'Overview') + '</div><div class="sub">' + esc(F.hariPanjang(d.hari)) + ' • ' + s.kunjungan_hari_ini + ' kunjungan terjadwal</div></div>' +
           (bisa(['owner', 'admin']) ? '<a class="btn kecil" href="#/jadwal" data-baru-jadwal>' + ik('calendar-plus') + 'Jadwal Baru</a>' : '') + '</div>' +
-          '<div class="tumpuk">' + (d.resv && d.resv.total && W.InboxWA ? '<section class="dash-resv" aria-label="Reservasi menunggu konfirmasi"><div class="kartu-head"><h2>Reservasi menunggu konfirmasi <span class="jml-ib">' + d.resv.total + '</span></h2><a class="btn teks kecil" href="#/reservasi">Lihat semua</a></div><div class="resv-grid">' + d.resv.items.map(function (r) { return InboxWA.kartu(r, false, true); }).join('') + '</div></section>' : d.resv && W.InboxWA ? '<section class="kartu resv-pintas" aria-label="Reservasi online"><span class="kotak-ik">' + ik('calendar-check') + '</span><a class="grow" href="#/reservasi" style="min-width:0"><b>Reservasi online</b><span class="muted kecil" style="display:block">Tidak ada yang menunggu</span></a><button class="btn ghost kecil" data-salin-resv>' + ik('copy', 'k') + 'Salin tautan</button></section>' : '') +   // v2.3.0
+          '<div class="tumpuk">' + kartuUltah(d.ultah) + (d.resv && d.resv.total && W.InboxWA ? '<section class="dash-resv" aria-label="Reservasi menunggu konfirmasi"><div class="kartu-head"><h2>Reservasi menunggu konfirmasi <span class="jml-ib">' + d.resv.total + '</span></h2><a class="btn teks kecil" href="#/reservasi">Lihat semua</a></div><div class="resv-grid">' + d.resv.items.map(function (r) { return InboxWA.kartu(r, false, true); }).join('') + '</div></section>' : d.resv && W.InboxWA ? '<section class="kartu resv-pintas" aria-label="Reservasi online"><span class="kotak-ik">' + ik('calendar-check') + '</span><a class="grow" href="#/reservasi" style="min-width:0"><b>Reservasi online</b><span class="muted kecil" style="display:block">Tidak ada yang menunggu</span></a><button class="btn ghost kecil" data-salin-resv>' + ik('copy', 'k') + 'Salin tautan</button></section>' : '') +   // v2.3.0
           '<section class="kartu dash-stat"><div class="kartu-head"><h2>Overview</h2><span class="muted kecil">Hari ini</span></div><div class="stats">' +
           stat('users', s.total_pasien.toLocaleString('id-ID'), 'Total Pasien', false, delta(s.pasien_baru_bulan, ' bln ini')) +
           stat('calendar-check', s.kunjungan_hari_ini, 'Kunjungan Hari Ini', false, delta(selisihKunj, ' vs kemarin')) +
@@ -126,6 +145,8 @@
               (d.keu.stok_kritis.length ? '<div class="antrean-mini">' + d.keu.stok_kritis.map(function (b) { return '<div><span class="kotak-ik">' + ik('package', 'k') + '</span><div class="grow" style="min-width:0"><div class="tebal trunc">' + esc(b.nama) + '</div><div class="muted kecil">Sisa ' + b.stok + ' ' + esc(b.satuan) + ' · min ' + b.stok_min + '</div></div><span class="badge ' + (/Habis|Kedaluwarsa$/.test(b.ket) ? 'merah' : 'kuning') + '">' + esc(b.ket) + '</span></div>'; }).join('') + '</div>' : kosong('package-check', 'Semua stok aman.')) + '</section>' : '') +
             '</div>' : '') +
           '</div>';
+        ctx.on('click', '[data-ucap]', function (e, b) { sheetUcapan(d.ultah, b); });
+        ctx.on('click', '[data-ultah-semua]', function () { W.HST.ultah = true; Router.tampilkan(true); });
         if (d.resv && W.InboxWA) { InboxWA.pasang(ctx, d.resv.items); ctx.on('click', '[data-salin-resv]', InboxWA.salin); }
         ctx.nanti(function () {
           var k = $('#karusel', ctx.el), t = $$('#titikK span', ctx.el);
@@ -163,6 +184,7 @@
           '<button class="ib" data-geser="1" aria-label="Hari berikutnya" style="background:var(--surface)">' + ik('chevron-right') + '</button>' +
           (hariIni ? '' : '<button class="btn ghost kecil" data-hariini>Hari ini</button>') +
           (peran() !== 'dokter' ? '<select class="in" id="jDok" style="width:auto;min-height:44px;margin-left:auto">' + opsiDokter(h.dokter, 'Semua dokter') + '</select>' : '') + '</div>' +
+          (r.libur ? '<div class="banner merah" style="margin-bottom:12px">' + ik('info') + '<span>Klinik libur: ' + esc(r.libur) + '. Jadwal baru di tanggal ini ditolak.</span></div>' : '') +
           stripStatus(aktif, h) +
           '<div class="muted kecil" style="margin:0 2px 12px"><b>' + aktif.length + '</b> kunjungan · <b>' + (aktif.length ? Math.round(hadir / aktif.length * 100) : 0) + '%</b> sudah hadir' + (aktif.filter(telat).length ? ' · <b style="color:var(--b-over-t)">' + aktif.filter(telat).length + ' terlambat</b>' : '') + '</div>' +
           '<div id="jIsi"></div>';
@@ -455,7 +477,7 @@
           '<section class="kartu"><div class="kartu-head"><h2>Riwayat Kunjungan</h2></div>' + (d.jadwal_lalu.length ? '<div class="antrean-mini">' + d.jadwal_lalu.map(baris).join('') + '</div>' : kosong('history', 'Belum ada kunjungan.')) + '</section></div>';
       } else {
         var rw = function (l, v) { return '<div><span class="muted" style="width:140px;flex:none">' + l + '</span><span class="grow">' + (v || '-') + '</span></div>'; };
-        isi.innerHTML = '<section class="kartu"><div class="list-sederhana">' + rw('No. RM', '<span class="mono">' + esc(p.no_rm) + '</span>') + rw('No. RM lama', esc(p.no_rm_lama)) + (p.nik !== undefined ? rw('NIK', '<span class="mono">' + esc(p.nik) + '</span>') : '') + rw('Tanggal lahir', esc(p.tgl_lahir ? F.tgl(p.tgl_lahir) : '')) + rw('Jenis kelamin', p.jk === 'L' ? 'Laki-laki' : p.jk === 'P' ? 'Perempuan' : '') + rw('WhatsApp', esc(p.wa ? F.wa(p.wa) : '')) + rw('Alamat', esc(p.alamat)) + rw('Alergi', esc(p.alergi)) + rw('Terdaftar', esc(F.tgl(p.tgl_daftar)) + ' oleh ' + esc(p.dibuat_oleh)) + rw('Pengingat WA', p.optout_wa ? 'Tidak mau menerima (opt-out)' : 'Bersedia') + '</div></section>';
+        isi.innerHTML = '<section class="kartu"><div class="list-sederhana">' + rw('No. RM', '<span class="mono">' + esc(p.no_rm) + '</span>') + rw('No. RM lama', esc(p.no_rm_lama)) + (p.nik !== undefined ? rw('NIK', '<span class="mono">' + esc(p.nik) + '</span>') : '') + rw('Tanggal lahir', esc(p.tgl_lahir ? F.tgl(p.tgl_lahir) : '')) + rw('Jenis kelamin', p.jk === 'L' ? 'Laki-laki' : p.jk === 'P' ? 'Perempuan' : '') + rw('WhatsApp', esc(p.wa ? F.wa(p.wa) : '')) + rw('Alamat', esc(p.alamat)) + rw('Alergi', esc(p.alergi)) + rw('Tahu klinik dari', esc(p.tahu_dari)) + rw('Terdaftar', esc(F.tgl(p.tgl_daftar)) + ' oleh ' + esc(p.dibuat_oleh)) + rw('Pengingat WA', p.optout_wa ? 'Tidak mau menerima (opt-out)' : 'Bersedia') + '</div></section>';
       }
       ctx.on('click', '[data-tab]', function (e, b) { hs.tab = b.getAttribute('data-tab'); Router.tampilkan(true); });
       ctx.on('click', '[data-f]', function (e, b) { hs.f = b.getAttribute('data-f'); Router.tampilkan(true); });
@@ -685,13 +707,14 @@
         '<div class="field"><label>Alergi / kondisi medis</label><input class="in" name="alergi" placeholder="mis. Penisilin, hipertensi"><div class="bantu">Ditampilkan sebagai banner merah di profil & kartu antrean.</div></div>' +
         '<label class="cek"><input type="checkbox" name="pasien_lama" id="cbLama"> Pasien lama (pernah berobat sebelum sistem)</label>' +
         '<div class="field" id="fRmLama"><label>No. RM lama (kartu kertas)</label><input class="in" name="no_rm_lama" placeholder="mis. K-0457"></div>' +
+        '<div class="field"><label>Tahu klinik dari mana?</label><select class="in" name="tahu_dari">' + opsi(['Teman atau keluarga', 'Instagram', 'TikTok', 'Google Maps', 'Lewat depan klinik', 'Lainnya'], '', 'Belum ditanyakan') + '</select></div>' +
         '<label class="cek"><input type="checkbox" name="optout_wa"> Tidak ingin menerima pengingat WhatsApp (opt-out)</label>';
       UI.sheet({
         judul: baru ? 'Pasien Baru' : 'Ubah Data Pasien', draf: baru ? 'pasien' : null,
         isi: '<form class="tumpuk" onsubmit="return false">' + lain + '</form>',
         tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: baru ? 'Daftarkan' : 'Simpan', ikon: 'check', aksi: simpan }],
         saatBuka: function (b) {
-          M.isiForm(b, { nama: p.nama, wa: p.wa, jk: p.jk, tgl_lahir: p.tgl_lahir, nik: p.nik, alamat: p.alamat, alergi: p.alergi, pasien_lama: p.pasien_lama, no_rm_lama: p.no_rm_lama, optout_wa: p.optout_wa });
+          M.isiForm(b, { nama: p.nama, wa: p.wa, jk: p.jk, tgl_lahir: p.tgl_lahir, nik: p.nik, alamat: p.alamat, alergi: p.alergi, pasien_lama: p.pasien_lama, no_rm_lama: p.no_rm_lama, optout_wa: p.optout_wa, tahu_dari: p.tahu_dari });
           var cb = $('#cbLama', b), f = $('#fRmLama', b); var sinkron = function () { f.style.display = cb.checked ? '' : 'none'; }; cb.onchange = sinkron; sinkron();
           if (W.AIIsi) AIIsi.pasien(b);                                          // v1.3.0: Isi dengan AI
         }

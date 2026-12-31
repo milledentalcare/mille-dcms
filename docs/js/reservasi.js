@@ -70,7 +70,7 @@
   }
 
   /* ---------------- Keadaan ---------------- */
-  var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', perluTeks: '', dokter: '', tanggal: '', jam: '', kunci: '' };
+  var KOSONG = { tipe: '', nama: '', wa: '', lt: '', lb: '', ly: '', jk: '', alamat: '', nik: '', tahu: '', adaAlergi: '', alergi: '', keluhan: '', perlu: '', perluTeks: '', dokter: '', tanggal: '', jam: '', kunci: '' };
   var S = Object.assign({}, KOSONG, baca(SS, 'mdc_resv') || {}), opsi = baca(LS, 'mdc_resv_opsi'), langkah = 'awal', slot = {}, terakhir = baca(LS, 'mdc_resv_akhir'), hasil = null, akhir = null, pesanAtas = null, dariRingkas = false, sibuk = false;
   var URUT = { baru: ['kenalan', 'lahir', 'alamat', 'sehat', 'perlu', 'dokter', 'waktu', 'ringkas'], lama: ['cari', 'perlu', 'dokter', 'waktu', 'ringkas'] };
   function urut() { return URUT[S.tipe] || []; }
@@ -168,7 +168,8 @@
     },
     kenalan: function () { layar(judul('Siapa nama Anda?', 'Isi data pasien yang akan diperiksa.') + field('nama', 'Nama lengkap', input('nama', 'autocomplete="name" autocapitalize="words" maxlength="80" placeholder="Sesuai KTP"')) + isianWA('Kabar konfirmasi dikirim ke nomor ini.') + '<div class="jebakan" aria-hidden="true"><label>Situs <input id="situs" tabindex="-1" autocomplete="off"></label></div>', kakiLangkah()); },
     lahir: function () { layar(judul('Tanggal lahir dan jenis kelamin') + isianLahir() + '<fieldset class="field" data-f="jk"><legend>Jenis kelamin</legend><div class="dua" role="radiogroup">' + radio('jk', 'P', '<span class="grow"><b>Perempuan</b></span>' + tanda()) + radio('jk', 'L', '<span class="grow"><b>Laki-laki</b></span>' + tanda()) + '</div><div class="salah" role="alert"></div></fieldset>', kakiLangkah()); },
-    alamat: function () { layar(judul('Di mana alamat Anda?') + field('alamat', 'Alamat', teksArea('alamat', 'Jalan, nomor rumah, kelurahan, kota', 'autocomplete="street-address"')) + field('nik', 'NIK', input('nik', 'inputmode="numeric" maxlength="16" placeholder="16 angka di KTP"'), '', true), kakiLangkah()); },
+    alamat: function () { layar(judul('Di mana alamat Anda?') + field('alamat', 'Alamat', teksArea('alamat', 'Jalan, nomor rumah, kelurahan, kota', 'autocomplete="street-address"')) + field('nik', 'NIK', input('nik', 'inputmode="numeric" maxlength="16" placeholder="16 angka di KTP"'), '', true) +
+        (opsi && opsi.tahu ? field('tahu', 'Tahu klinik dari mana?', '<select class="in" id="f_tahu" data-k="tahu"><option value="">Pilih salah satu</option>' + opsi.tahu.map(function (x) { return '<option' + (S.tahu === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>', '', true) : ''), kakiLangkah()); },
     sehat: function () {
       layar(judul('Kondisi kesehatan', 'Agar dokter bisa merawat Anda dengan aman.') +
         '<fieldset class="field" data-f="alergi"><legend>Apakah ada alergi atau kondisi medis?</legend><div class="dua" role="radiogroup">' + radio('adaAlergi', 'tidak', '<span class="grow"><b>Tidak ada</b></span>' + tanda()) + radio('adaAlergi', 'ada', '<span class="grow"><b>Ada</b></span>' + tanda()) + '</div>' +
@@ -199,7 +200,7 @@
       layar(judul('Sudah benar semua?', 'Periksa dulu sebelum dikirim.') +
         '<div class="ringkas">' + b('Tanggal dan jam', tglPanjang(S.tanggal) + ', pukul ' + S.jam, 'waktu') + b('Dokter', (dokterKini() || {}).nama, 'dokter') + b('Keperluan', namaPerlu(), 'perlu') + '</div>' +
         '<div class="ringkas">' + b('Nama', S.nama.trim().replace(/\s+/g, ' '), baru ? 'kenalan' : 'cari') + b('WhatsApp', waTampil(S.wa) || 'Memakai nomor di data klinik', baru ? 'kenalan' : 'cari') + b('Tanggal lahir', (+S.lt) + ' ' + BLN[+S.lb - 1] + ' ' + S.ly, baru ? 'lahir' : 'cari') +
-        (baru ? b('Jenis kelamin', S.jk === 'P' ? 'Perempuan' : 'Laki-laki', 'lahir') + b('Alamat', S.alamat, 'alamat') + (S.nik ? b('NIK', S.nik, 'alamat') : '') + b('Alergi atau kondisi medis', S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada', 'sehat') + b('Keluhan', S.keluhan, 'sehat') : '') + '</div>' +
+        (baru ? b('Jenis kelamin', S.jk === 'P' ? 'Perempuan' : 'Laki-laki', 'lahir') + b('Alamat', S.alamat, 'alamat') + (S.nik ? b('NIK', S.nik, 'alamat') : '') + (S.tahu ? b('Tahu klinik dari', S.tahu, 'alamat') : '') + b('Alergi atau kondisi medis', S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada', 'sehat') + b('Keluhan', S.keluhan, 'sehat') : '') + '</div>' +
         (baru ? '' : field('keluhan', 'Keluhan atau catatan untuk dokter', teksArea('keluhan', 'Contoh: tambalan lepas'), '', true)) +
         '<div class="info">' + ik('info') + '<div>Setelah dikirim, jam ini ditahan untuk Anda sambil <b>menunggu konfirmasi Admin</b>.</div></div>', kakiLangkah('Kirim reservasi'));
     },
@@ -223,17 +224,24 @@
   };
   function tulang(n, kol) { var s = ''; for (var i = 0; i < n; i++) s += '<div class="tulang"></div>'; return '<div class="jam-grid" aria-label="Memuat"' + (kol ? ' style="grid-template-columns:1fr"' : '') + '>' + s + '</div>'; }
 
+  /* v2.9.0: tanggal klinik libur beserta keterangannya. Tanggal berurutan dengan keterangan sama ditulis sekali. */
+  function infoLibur(hari) {
+    var g = []; hari.forEach(function (h, i) { if (!h.libur) return; var t = g[g.length - 1]; if (t && t.i === i - 1 && t.ket === h.libur) { t.b = h.tgl; t.i = i; } else g.push({ a: h.tgl, b: h.tgl, i: i, ket: h.libur }); });
+    var tt = function (t) { return HARI[hariKe(t)] + ', ' + (+t.slice(8)) + ' ' + BLN[+t.slice(5, 7) - 1]; };
+    return g.length ? '<div class="info oranye">' + ik('info') + '<div>' + g.slice(0, 3).map(function (x) { return '<b>Klinik libur ' + tt(x.a) + (x.b > x.a ? ' sampai ' + tt(x.b) : '') + '</b><br>' + esc(x.ket) + '.'; }).join('<br>') + ' Silakan pilih tanggal lain.</div></div>' : '';
+  }
   function gambarWaktu() {
     var el = $('#wkt'); if (!el) return; var x = slot[kunciSlot()], gulir = $('.tgl-baris', el), kiri = gulir ? gulir.scrollLeft : null;
     if (!x || !x.d) { el.innerHTML = '<p class="bantu">Memuat jam yang tersedia…</p>' + tulang(9); return; }
-    var hari = x.d.hari.filter(function (h) { return h.slot.length; }), adaBuka = function (h) { return h.slot.some(function (s) { return s.buka; }); };
-    if (!hari.some(adaBuka)) { S.tanggal = S.jam = ''; el.innerHTML = '<div class="info oranye">' + ik('info') + '<div>Belum ada jam yang tersedia dalam ' + x.d.hari.length + ' hari ke depan. Silakan pilih dokter lain.<br><button class="btn polos" data-a="ubah" data-ke="dokter">Pilih dokter lain</button></div></div>'; return; }
-    var kini = hari.filter(function (h) { return h.tgl === S.tanggal; })[0]; if (!kini) { kini = hari.filter(adaBuka)[0]; S.tanggal = kini.tgl; S.jam = ''; }
+    var hari = x.d.hari.filter(function (h) { return h.slot.length || h.libur; }), adaBuka = function (h) { return h.slot.some(function (s) { return s.buka; }); };
+    var tutup = infoLibur(x.d.hari);
+    if (!hari.some(adaBuka)) { S.tanggal = S.jam = ''; el.innerHTML = tutup + '<div class="info oranye">' + ik('info') + '<div>Belum ada jam yang tersedia dalam ' + x.d.hari.length + ' hari ke depan. Silakan pilih dokter lain.<br><button class="btn polos" data-a="ubah" data-ke="dokter">Pilih dokter lain</button></div></div>'; return; }
+    var kini = hari.filter(function (h) { return h.tgl === S.tanggal && !h.libur; })[0]; if (!kini) { kini = hari.filter(adaBuka)[0]; S.tanggal = kini.tgl; S.jam = ''; }
     if (S.jam && !kini.slot.some(function (s) { return s.jam === S.jam && s.buka; })) { S.jam = ''; $('[data-f=jam]').classList.add('err'); $('[data-f=jam] .salah').textContent = 'Jam yang tadi dipilih baru saja terisi. Silakan pilih jam lain.'; }
     catat();
     var grup = [['Pagi', 0, 11], ['Siang', 11, 15], ['Sore', 15, 18], ['Malam', 18, 24]];
-    el.innerHTML = '<div class="tgl-baris" role="radiogroup" aria-label="Tanggal">' + hari.map(function (h) {
-      var b = adaBuka(h); return radio('tanggal', h.tgl, '<span>' + HARI[hariKe(h.tgl)] + '</span><b>' + (+h.tgl.slice(8)) + '</b><span>' + (b ? BLN[+h.tgl.slice(5, 7) - 1].slice(0, 3) : 'Penuh') + '</span>', 'tgl' + (b ? '' : ' habis'), 'aria-label="' + tglPanjang(h.tgl) + (b ? '' : ', penuh') + '"');
+    el.innerHTML = tutup + '<div class="tgl-baris" role="radiogroup" aria-label="Tanggal">' + hari.map(function (h) {
+      var b = adaBuka(h); return radio('tanggal', h.tgl, '<span>' + HARI[hariKe(h.tgl)] + '</span><b>' + (+h.tgl.slice(8)) + '</b><span>' + (b ? BLN[+h.tgl.slice(5, 7) - 1].slice(0, 3) : h.libur ? 'Libur' : 'Penuh') + '</span>', 'tgl' + (b ? '' : ' habis'), 'aria-label="' + tglPanjang(h.tgl) + (b ? '' : h.libur ? ', klinik libur' : ', penuh') + '"' + (h.libur ? ' disabled' : ''));
     }).join('') + '</div><h2 style="margin-top:8px">' + tglPanjang(kini.tgl) + '</h2>' + (kini.ket ? '<div class="info">' + ik('info') + '<div><b>' + esc((dokterKini() || {}).nama || '') + '</b><br>' + esc(kini.ket) + '</div></div>' : '') + grup.map(function (g) {
       var a = kini.slot.filter(function (s) { var j = +s.jam.slice(0, 2); return j >= g[1] && j < g[2]; }); if (!a.length) return '';
       return '<h2>' + g[0] + '</h2><div class="jam-grid" role="radiogroup" aria-label="Jam ' + g[0].toLowerCase() + '">' + a.map(function (s) { return radio('jam', s.jam, '<b>' + s.jam + '</b><span>' + (s.buka ? 'Tersedia' : 'Penuh') + '</span>', 'jam', s.buka ? '' : 'disabled'); }).join('') + '</div>';
@@ -297,7 +305,7 @@
   function kirim() {
     if (!S.kunci) S.kunci = acak(); catat(); tunggu(true, 'Mengirim…');
     var d = { tipe: S.tipe, nama: S.nama, wa: S.wa, tgl_lahir: lahir(), keluhan: S.keluhan, dokter_id: S.dokter, jenis: namaPerlu(), tanggal: S.tanggal, jam: S.jam, kunci: S.kunci, situs: S.situs || '' };
-    if (S.tipe === 'baru') { d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
+    if (S.tipe === 'baru') { d.jk = S.jk; d.alamat = S.alamat; d.nik = S.nik; d.tahu_dari = S.tahu; d.alergi = S.adaAlergi === 'ada' ? S.alergi : 'Tidak ada'; }
     api('resv.kirim', { data: d }).then(function (r) {
       tunggu(false); hasil = akhir = r; mulaiPantau = Date.now(); terakhir = { id: r.id, kunci: S.kunci }; simpan(LS, 'mdc_resv_akhir', terakhir);
       S = Object.assign({}, KOSONG); simpan(SS, 'mdc_resv', null); slot = {}; ke('hasil');

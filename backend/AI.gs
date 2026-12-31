@@ -437,6 +437,18 @@ function apiAiTanya_(ctx, d) {
   return h;
 }
 
+/* ======================= v2.9.0: AI DI MENU ANALISIS (Owner) ======================= */
+/** d: { tampil, per, tanya }. Prompt disusun CC.analisisPrompt (Logika.gs) dari angka gabungan saja: tanpa nama, nomor WA, NIK, atau rekam medis. */
+function apiAiAnalisis_(ctx, d) {
+  var c = CacheService.getScriptCache(), k = 'aianalisis_' + ctx.u.u, n = +(c.get(k) || 0);
+  if (n >= 20) throw galat_('BATAS', 'Terlalu banyak permintaan dalam 10 menit. Tunggu sebentar lalu coba lagi.');
+  var prompt = CC.analisisPrompt(ctx, d || {}), h; c.put(k, String(n + 1), 600);
+  try { h = aiJalankan_(prompt, { json: false, maxToken: 1200 }); }
+  catch (e) { var g = galat_('AI_GAGAL', e.message); g.percobaan = e.percobaan; throw g; }
+  var t = CC.analisisRapikan(h.teks); if (!t) throw galat_('AI_GAGAL', 'AI tidak memberi jawaban. Coba sekali lagi.');
+  return { jawab: t, penyedia: h.penyedia, model: h.model };
+}
+
 /* ======================= v1.6.0: ASISTEN AI WHATSAPP (+ v1.7.0 Telegram) ======================= */
 /** Prompt dibangun CC.waAiPrompt (Logika.gs) dari data publik klinik + percakapan nomor ini saja.
  *  Hasil = JSON { balas, niat, reservasi } — diterapkan CC.waAiTerapkan (hanya tab WA). Gagal → null. */
@@ -460,6 +472,7 @@ function aiDaftarAksi_() {
   CC.A['ai.isi'] = { roles: AI_PERAN_ISI, fn: apiAiIsi_ };
   CC.A['ai.templateWA'] = { roles: ['owner', 'admin'], fn: apiAiTemplateWA_ };
   CC.A['ai.tanya'] = { roles: ['owner', 'dokter', 'perawat', 'admin', 'bendahara'], fn: apiAiTanya_ };   // v1.5.0, bendahara v1.8.0
+  CC.A['analisis.ai'] = { roles: O, fn: apiAiAnalisis_ };                                  // v2.9.0
 }
 /** Pemicu berkala (opsional): salin statistik pemakaian dari Properties ke sheet. */
 function aiFlushPemakaian_() {
