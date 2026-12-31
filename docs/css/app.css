@@ -755,3 +755,15 @@ body:has(.login-wrap)::before { height: 38vh; } body:has(.login-wrap)::after { h
   .kartu-m .jd-jumlah, .kartu-m .jd-jumlah td { background: var(--subtle); } .kartu-m .jd-jumlah.hijau, .kartu-m .jd-jumlah.hijau td { background: var(--b-paid); }
   .kartu > .tabel-wrap > table.kartu-m tr, .kartu details table.kartu-m tr { border: 1px solid var(--border); box-shadow: none; } .jd-aksi .btn { flex: 1 1 140px; } .bdh-gf .field { width: 100%; } .kartu-m td[data-l="Biaya lab"]::before, .kartu-m td[data-l]::before { flex: none; }
 }
+
+/* ---------- v2.8.0: tombol cari di HP — kotak dan daftar hasil selebar layar, tepat di bawah topbar ---------- */
+@media (max-width: 899px) {
+  .topbar > .ac { position: static; }
+  .topbar .cari-pil.cari-m { left: 12px; right: 12px; top: calc(100% + 8px); width: auto; height: 48px; padding: 0 16px; border: 1.5px solid var(--primary); border-radius: 999px; box-shadow: var(--shadow-up); z-index: 6; }
+  .topbar .ac-list { left: 12px; right: 12px; top: calc(100% + 64px); max-height: 60vh; }
+}
+/* ---------- v2.8.0: Dokter Praktik ---------- */
+.pr-isi { max-width: 1080px; } .pr-grid { display: grid; gap: 14px; align-items: start; } @media (min-width: 900px) { .pr-grid { grid-template-columns: 1fr 1fr; } }
+.pr-tgl { font-size: 15px; color: var(--title); } .pr-minta { border: 2px solid var(--primary); } .pr-dua .btn { flex: 1; } .pr-info { background: var(--b-pend); color: var(--b-pend-t); }
+.pr-bulan { max-width: 420px; } .pr-kabar { padding: 6px 0; border-top: 1px solid var(--border); min-height: 48px; } .pr-lain { display: flex; gap: 6px; align-items: center; margin-top: 8px; color: var(--b-pend-t); font-weight: 600; } .pr-banner { margin-bottom: 14px; }
+.praktik[hidden] { display: none; }

@@ -7,7 +7,8 @@
 /**
  * 1) JALANKAN PERTAMA KALI. Membuat folder Drive, spreadsheet database,
  *    semua tab + header, data master awal, akun Owner pertama, dan rahasia
- *    sesi. Bila sudah pernah dijalankan, hanya melengkapi yang kurang.
+ *    sesi. Bila sudah pernah dijalankan, hanya melengkapi folder, tab, dan
+ *    kolom yang kurang. v2.8.0: isi Master Data tidak pernah disentuh lagi.
  */
 function setupAppEnvironment() {
   var APP = 'MDCMS_Klinik';
@@ -35,6 +36,7 @@ function setupAppEnvironment() {
   PROPS.setProperties(props); _PROP = null; _SS = ss;
 
   var hasil = sinkronSkema_(ss);
+  if (modeSupabase_()) sbSkema_();                                        // v2.8.0: tabel & kolom baru ikut dibuat di Supabase
   PROPS.setProperty('SKEMA_VERSI', APP_VERSION); _PROP = null;
   setupRahasia_();
   isiDataAwal_();
@@ -94,7 +96,7 @@ function sinkronSkema_(ss, hanyaKurang) {
     sh.getRange(1, 1, 1, total).setFontWeight('bold').setBackground('#1F5A73').setFontColor('#FFFFFF');
     sh.setFrozenRows(1);
   });
-  gabungJabatanAdmin_(ss);
+  if (!prop_('SKEMA_VERSI')) gabungJabatanAdmin_(ss);                    // v2.8.0: hanya sekali saat naik dari versi lama (< 2.0.0); update biasa tidak mengubah Master Data
   var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Lembar1');
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
   return { tabBaru: tabBaru, kolomBaru: kolomBaru };
@@ -103,9 +105,11 @@ function sinkronSkema_(ss, hanyaKurang) {
 /** Sinkron skema saja (pakai setelah memperbarui kode ke versi baru). */
 function sinkronSkema() { var r = sinkronSkema_(ss_()); if (modeSupabase_()) sbSkema_(); PROPS.setProperty('SKEMA_VERSI', APP_VERSION); _PROP = null; bersihkanCache(); Logger.log('✅ Skema sinkron. Tab baru: ' + (r.tabBaru.join(', ') || '-') + ', kolom baru: ' + r.kolomBaru); }
 
-/** Data master awal: upsert berdasarkan id, tidak menimpa data yang sudah ada. */
+/** Data bawaan (perawatan, kategori, metode bayar, pilihan lain): HANYA saat pemasangan pertama.
+ *  v2.8.0: klinik yang sudah punya akun dianggap sudah terpasang, jadi data bawaan yang sudah dihapus Owner tidak muncul lagi. */
 function isiDataAwal_() {
   pasangEnv_(); _DB = {};
+  if (prop_('DATA_AWAL') || DB.all('Pengguna').length) { if (!prop_('DATA_AWAL')) { PROPS.setProperty('DATA_AWAL', 'sudah'); _PROP = null; } return; }
   var awal = CC.dataAwal();
   Object.keys(awal).forEach(function (t) {
     var ada = {}; DB.all(t).forEach(function (r) { ada[r.id] = 1; });
@@ -113,6 +117,7 @@ function isiDataAwal_() {
     if (baru.length) DB.insert(t, baru);
   });
   flush_();
+  PROPS.setProperty('DATA_AWAL', 'sudah'); _PROP = null;
 }
 
 function setupRahasia_() {

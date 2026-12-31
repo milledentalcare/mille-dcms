@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.7.0
+# Mille Dental Care Management System (MDCMS) v2.8.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.8.0: ganti dokter per tanggal, jadwal hari Minggu, logo baru, tombol cari di HP, dan Master Data tidak berubah saat update. **`Kode.gs`, `Logika.gs`, `Setup.gs`, `Supabase.gs`, dan `docs/` berubah.**
 v2.7.0: uang kas untuk Admin, jumlah tindakan, biaya lab per pasien, BHP, jasa dokter setelah diskon dan lunas, GF per shift, dokter pengganti, menu Jasa Saya, dan status gaji. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.6.0: semua pesan WhatsApp punya template yang bisa diubah (termasuk rekening dan QRIS), papan jadwal pindah sendiri di semua HP, pasien lama dicocokkan dengan nama dan tanggal lahir, status reservasi sama di WhatsApp dan halaman, warna kategori tindakan, dan bahasa santai dan hangat. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.5.0: alur status pasien wajib berurutan dan dijaga server, tombol **Isi Rekam Medis**, dan **Kirim rekening via WA** di lembar pembayaran. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
@@ -36,13 +37,13 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama) |
 
 ## Pemasangan
 
 Ikuti artifact **Panduan Pasang Mille DCMS** (salin nama & isi tiap berkas backend). Ringkasnya:
 
-1. Buat proyek Apps Script, tempel 7 berkas `backend/`, jalankan `setupAppEnvironment` sekali.
+1. Buat proyek Apps Script, tempel 7 berkas `backend/`, jalankan `setupAppEnvironment` sekali (hanya saat pemasangan pertama, tidak saat update).
    Log menampilkan sandi akun `owner` dan `darurat` **sekali saja**.
 2. Deploy → Web app (Execute as: Me, Who has access: Anyone). Salin URL `/exec`.
 3. Isi `docs/js/config.js` → `GAS_API_URL: '<URL /exec>'`. Kosong = Mode Demo (data contoh di peramban).
@@ -84,11 +85,29 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 `setupAppEnvironment`, `sinkronSkema`, `pasangPemicu`, `backupHarian`, `resetSandiOwner`, `resetAksesDarurat`,
 `izinkanEmail`, `kembaliKeSpreadsheet` (keduanya di `Supabase.gs`), `rotasiSecretSesi`, `simpanTokenFonnte`, `isiDataContoh`, `hapusDataContoh`, `pindaiMigrasiPasien` (dry-run), `jalankanMigrasiPasien`.
 
+## Impor pasien dari spreadsheet lama (sekali jalan)
+
+`backend/ImporPasienLama.gs` ditempel terpisah di Apps Script, tanpa deploy ulang: `lihatPasienLama` (uji coba), `imporPasienLama`, `batalkanImporPasienLama`.
+NRM lama disimpan di `no_rm_lama`; `no_rm` tetap berurutan. NIK, tanggal lahir, atau nomor WA yang tidak sah dikosongkan dan ditulis di spreadsheet "Daftar cek impor pasien lama".
+Untuk data klinik ini pakai berkas tersebut, bukan `jalankanMigrasiPasien`, yang tidak mengenal judul `NRM` dan tanggal bernama bulan. Uji: `node tests/uji-impor-pasien-lama.js`.
+
 ## Data contoh
 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.8.0 (dokter praktik, hari Minggu, logo)
+
+1. **Halaman Dokter Praktik** (`docs/js/praktik.js`, aksi `praktik.*`), tab di menu Jadwal untuk Owner, Admin, Dokter. Hak akses dijaga server dan tidak memuat angka uang.
+2. **Satu sumber jadwal per tanggal:** `shiftRentang` di `shared/logika.js`. Halaman pendaftaran, jadwal, Tim Bertugas, jasa, dan GF membacanya.
+3. **Disimpan di `Shift_Jasa`:** `SHF-<tgl>-<shift>-<dokter>` (pengganti), `MNT-SHF-…` (permintaan), `MGU-<tgl>` (hari Minggu). Pengaturan `minggu_mulai`, `minggu_jam`, dan `minggu_batas` (jam mulai terakhir reservasi hari Minggu, 13:00).
+4. **Template WhatsApp baru** `ganti_dokter` dan `minta_ganti` (total 24).
+5. **Logo** di `docs/icons/mille-*.png`. Logo unggahan lama tetap tersimpan; unggahan baru ditandai `logo_v`.
+6. **`isiDataAwal_` hanya berjalan saat pemasangan pertama** (Script Property `DATA_AWAL`).
+7. **Tabel Supabase yang belum ada dibuat sendiri**, termasuk saat `setupAppEnvironment` dijalankan.
+
+**Upgrade dari v2.7.0:** tempel ulang `Kode.gs`, `Logika.gs`, `Setup.gs`, `Supabase.gs` → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`). Jangan jalankan `setupAppEnvironment`. Tidak ada izin baru.
 
 ## Pembaruan v2.7.0 (uang kas, jasa dokter, GF, gaji)
 

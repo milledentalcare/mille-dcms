@@ -38,7 +38,7 @@
       '.rx{font-size:22px;font-weight:700;font-style:italic;color:' + (struk ? '#000' : warna) + '}.obat{padding:8px 0;border-bottom:1px ' + (struk ? 'dashed #999' : 'solid #e3e7ea') + '}.obat b{font-size:' + (struk ? 13 : 15) + 'px}.awas{border:1.5px solid #a63b3b;color:#a63b3b;border-radius:6px;padding:4px 10px;margin:8px 0}';
   }
   function warnaAman(w) { return /^#[0-9a-fA-F]{6}$/.test(w || '') ? w : '#1F5A73'; }
-  function kop(kl) { return '<div class="kop">' + (kl.logo ? '<img src="' + esc(kl.logo) + '" alt="" referrerpolicy="no-referrer">' : '') + '<div><h1>' + esc(kl.nama || 'Klinik Gigi') + '</h1><div class="abu">' + esc([kl.alamat, kl.telepon].filter(Boolean).join(' · ')) + '</div></div></div>'; }
+  function kop(kl) { return '<div class="kop">' + '<img src="' + esc(W.logoKlinik(kl)) + '" alt="" referrerpolicy="no-referrer">' + '<div><h1>' + esc(kl.nama || 'Klinik Gigi') + '</h1><div class="abu">' + esc([kl.alamat, kl.telepon].filter(Boolean).join(' · ')) + '</div></div></div>'; }
   function dokumen(judul, uk, warna, isi) { return '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>' + esc(judul) + '</title><style>' + gaya(uk, warnaAman(warna)) + '</style></head><body>' + isi + '</body></html>'; }
   function judulKw(k) { return 'KWITANSI' + (k.tahap === 'DP' ? ' DP' : k.tahap === 'Pelunasan' ? ' PELUNASAN' : ''); }
   function htmlKwitansi(k, uk) {
@@ -187,7 +187,7 @@
       tombol: '<button class="btn ghost" id="kwUnduh">' + ik('download') + 'Unduh PDF</button>' + (wa.optout ? '' : '<button class="btn hijau" id="kwWA">' + ik('message-circle') + 'Kirim WhatsApp</button>') +
         (bisaBagi ? '<button class="btn ghost" id="kwBagi">' + ik('send') + 'Bagikan PDF</button>' : '') + '<button class="btn teks" id="kwSalin">' + ik('copy') + 'Salin tautan cek</button>',
       pasang: function (b) {
-        var siap = muatLogo((k.klinik || {}).logo).then(function (l) { return (pdf = pdfKwitansi(k, l)); });
+        var siap = muatLogo(W.logoKlinik(k.klinik)).then(function (l) { return (pdf = pdfKwitansi(k, l)); });
         $('#kwUnduh', b).onclick = function () { siap.then(function (p) { var a = D.createElement('a'); a.href = URL.createObjectURL(p); a.download = nama; D.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); UI.toast('PDF kwitansi diunduh.'); }).catch(UI.galat); };
         if ($('#kwBagi', b)) $('#kwBagi', b).onclick = function () {
           var kirim = function (p) { var f = new File([p], nama, { type: 'application/pdf' }); if (!navigator.canShare({ files: [f] })) { $('#kwUnduh', b).click(); return; } return navigator.share({ files: [f], title: 'Kwitansi ' + k.no }).catch(function (e) { if (e.name !== 'AbortError') UI.galat(e); }); };

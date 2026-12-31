@@ -14,7 +14,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 (function (CC) {
   'use strict';
 
-  CC.VERSI = '2.7.0';
+  CC.VERSI = '2.8.0';
   CC.A = {};             // registry aksi: { roles, tulis, publik, tanpaKunci, fn(ctx, p) }
 
   /* ---------------- KONSTANTA ---------------- */
@@ -96,6 +96,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     { id: 'dashboard', label: 'Overview', ikon: 'layout-dashboard', roles: SEMUA },
     { id: 'reservasi', label: 'Reservasi', ikon: 'calendar-check', roles: ['owner', 'admin', 'dokter', 'perawat'] },   // v2.4.0: menu sendiri, tepat di bawah Overview
     { id: 'jadwal', label: 'Jadwal', ikon: 'calendar', roles: SEMUA },
+    { id: 'praktik', label: 'Dokter Praktik', ikon: 'stethoscope', roles: ['owner', 'admin', 'dokter'], induk: 'jadwal' },   // v2.8.0: tab di menu Jadwal (ganti dokter + hari Minggu)
     { id: 'pasien', label: 'Pasien', ikon: 'users', roles: SEMUA },
     { id: 'rekam', label: 'Rekam Medis', ikon: 'file-heart', roles: ['owner', 'dokter', 'perawat'] },
     { id: 'jasa', label: 'Jasa Saya', ikon: 'hand-coins', roles: ['dokter'] },   // v2.7.0: hanya jasa milik dokter itu sendiri
@@ -170,6 +171,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     wa_mode: '',                                                                          // v1.7.0: WA notifikasi | ai | campuran ('' = ikut wa_ai_aktif lama)
     tg_mode: 'perintah',
     db_ingat: '{}',                                                                       // v2.4.0: pengingat database
+    minggu_mulai: '2027-01-01', minggu_jam: '09:00-14:00', minggu_batas: '13:00', logo_v: '',                    // v2.8.0: hari Minggu hanya dari Jadwal Minggu mulai tanggal ini; minggu_batas = jam mulai terakhir reservasi online hari Minggu; logo_v = penanda logo unggahan setelah v2.8.0
     maps_url: '', resv_batas_1: '11:00', resv_batas_2: '19:00',                            // v2.3.0: titik Google Maps klinik; jam mulai terakhir reservasi online per shift
     ai_gaya: 'hangat', ai_instruksi: '', bdh_fee_default: '40', bdh_fee_tindakan: '{}', gf_nominal: '100000', gf_mulai: '2027-01-01'                                                                   // v1.7.0: bot Telegram untuk non-tim: perintah | ai | campuran
   };
@@ -209,7 +211,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   }
   CC.tautanMaps = tautanMaps;
   function klinikPublik(s) {
-    return { nama: s.nama_klinik, tagline: s.tagline, logo: s.logo, warna: s.warna_aksen, alamat: s.alamat, maps: tautanMaps(s.maps_url), telepon: s.telepon, email: s.email, jam: s.jam_operasional, poli: str(s.poli).split(',').map(str).filter(String), shift: shiftJam(s) };   // v1.5.0: shift
+    return { nama: s.nama_klinik, tagline: s.tagline, logo: s.logo_v ? s.logo : '', warna: s.warna_aksen, alamat: s.alamat, maps: tautanMaps(s.maps_url), telepon: s.telepon, email: s.email, jam: s.jam_operasional, poli: str(s.poli).split(',').map(str).filter(String), shift: shiftJam(s) };   // v1.5.0: shift
   }
 
   /* ---------------- SESI (token HMAC via adaptor) ---------------- */
@@ -338,7 +340,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         pref: { sidebar: str(pref.sidebar) || 'penuh', lipat: json(pref.lipat, {}), tema: str(pref.tema) || 'terang' },
         master: masterRingkas(),
         bertugas: timBertugas(today),
-        badge: { jadwal: jadwalHariIni.filter(function (j) { return j.status !== 'Selesai'; }).length, kasir: bolehPeran(u, KASIR) ? menungguKasir(today).length : 0,
+        badge: { praktik: mintaTerbuka(u).length, jadwal: jadwalHariIni.filter(function (j) { return j.status !== 'Selesai'; }).length, kasir: bolehPeran(u, KASIR) ? menungguKasir(today).length : 0,
           reservasi: u.r === 'bendahara' ? 0 : db().all('Reservasi_WA').filter(function (r) { return r.status === STATUS_RESV && (u.r !== 'dokter' || r.dokter_id === u.f); }).length },
         hari_ini: today
       };
@@ -429,9 +431,10 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   var DURASI_BAWAAN = 30;                                                 // menit, bila dokter & tindakan belum diatur
   var HARI = ['min', 'sen', 'sel', 'rab', 'kam', 'jum', 'sab'];
   function timBertugas(today) {
-    var hari = HARI[new Date(today + 'T00:00:00Z').getUTCDay()], sj = shiftJam();
+    var sj = shiftJam(), kh = jadwalKhusus(today, today), dMap = petaDokter();
     var dok = db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; }).map(function (d) {
-      var jp = json(d.jadwal_praktik, {}); return { nama: namaDokter(d), info: jp[hari] ? 'Praktik ' + teksPraktik(jp[hari], sj) : 'Tidak praktik hari ini', foto: d.foto, praktik: !!jp[hari], tipe: 'dokter' };
+      var t = teksPraktikTgl(d, today, kh, sj, dMap), g = !t && digantikan(d, today, kh, dMap);
+      return { nama: namaDokter(d), info: t ? 'Praktik ' + t : g || 'Tidak praktik hari ini', foto: d.foto, praktik: !!t, tipe: 'dokter' };
     });
     var peg = db().all('Pegawai').filter(function (g) { return g.status === 'Aktif'; }).map(function (g) { return { nama: g.nama, info: jabatanNorm(g.jabatan), foto: g.foto, praktik: true, tipe: 'pegawai' }; });
     return dok.sort(function (a, b) { return b.praktik - a.praktik; }).concat(peg).slice(0, 12);
@@ -1003,6 +1006,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var lamaId = str(d.id);
       if (!lamaId && validTanggal(tgl) && tgl < env().today()) f.tanggal = 'Tidak bisa membuat jadwal di tanggal lampau';
       if (Object.keys(f).length) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
+      // v2.8.0: shift yang sudah digantikan dokter lain → jadwal pasien ikut dokter penggantinya
+      if (tgl >= env().today() && !(jLama && jLama.dokter_id === dok.id && jLama.tanggal === tgl && jLama.jam === jam)) {
+        var gt = shiftDigantikan(dok.id, tgl, jam);
+        if (gt) throw galat('VALIDATION', namaDokter(dok) + ' digantikan ' + gt.nama + ' di ' + gt.label + ' tanggal ini. Pilih ' + gt.nama + ', atau ubah dulu di Jadwal, tab Dokter Praktik.', { dokter_id: 'Digantikan ' + gt.nama });
+      }
       // Cegah double booking: dokter sama, rentang waktu beririsan
       var mulai = menit(jam), selesai = mulai + durasi;
       var semua = db().all('Jadwal');
@@ -1173,13 +1181,13 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         var o = pilih(d, CC.SKEMA.Dokter), jp = json(d.jadwal_praktik, {});
         // v1.5.0: shift_praktik = nilai asli (kode shift / jam), jadwal_praktik = jam hasil terjemahan, praktik_teks = label tampilan
         o.shift_praktik = jp; o.jadwal_praktik = {}; o.praktik_teks = {};
-        Object.keys(jp).forEach(function (h) { o.jadwal_praktik[h] = jamPraktik(jp[h], sj); o.praktik_teks[h] = teksPraktik(jp[h], sj); }); o.nama_lengkap = namaDokter(d); o.akun = owner ? akunUntuk(d.pengguna_id) : null; delete o.jadwal_riwayat; if (!owner) { delete o.pengguna_id; } return o;
+        Object.keys(jp).forEach(function (h) { if (h === 'min' && mingguBaru()) return; o.jadwal_praktik[h] = jamPraktik(jp[h], sj); o.praktik_teks[h] = teksPraktik(jp[h], sj); }); o.nama_lengkap = namaDokter(d); o.akun = owner ? akunUntuk(d.pengguna_id) : null; delete o.jadwal_riwayat; if (!owner) { delete o.pengguna_id; } return o;
       });
       var peg = (owner || u.r === 'admin' || u.r === 'perawat') ? db().all('Pegawai').filter(function (g) { return owner || g.status === 'Aktif'; }).map(function (g) {
         var o = pilih(g, CC.SKEMA.Pegawai); o.jabatan = jabatanNorm(o.jabatan); o.akun = owner ? akunUntuk(g.pengguna_id) : null; if (!owner) delete o.pengguna_id; return o;
       }) : [];
       var akunLepas = owner ? db().all('Pengguna').filter(function (a) { return !a.ref_id; }).map(function (a) { var o = akunUntuk(a.id); o.nama = a.nama; return o; }) : [];
-      return { dokter: dok, pegawai: peg, akun_lain: akunLepas, bisa_kelola: owner };
+      return { dokter: dok, pegawai: peg, akun_lain: akunLepas, bisa_kelola: owner, minggu_baru: mingguBaru() };
     }
   });
 
@@ -1291,6 +1299,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     if (tipe === 'dokter') {
       if (db().all('Rekam_Medis').some(function (x) { return x.dokter_id === r.id; })) return true;
       if (db().all('Jadwal').some(function (x) { return x.dokter_id === r.id; })) return true;
+      if (db().all('Shift_Jasa').some(function (x) { return x.dokter_id === r.id || x.pengganti_id === r.id; })) return true;     // v2.8.0: pernah praktik/menggantikan → GF-nya tidak boleh hilang
     }
     if (r.pengguna_id) {
       var a = db().get('Pengguna', r.pengguna_id);
@@ -1311,6 +1320,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         if (mendatang.length) throw galat('KONFLIK', namaDokter(r) + ' masih punya ' + mendatang.length + ' jadwal mendatang. Pindahkan atau batalkan dulu.', { jadwal: mendatang.length });
       }
       var akun = r.pengguna_id ? db().get('Pengguna', r.pengguna_id) : null;
+      if (tipe === 'dokter') lepasPraktik(ctx, r);                                          // v2.8.0
       if (punyaRiwayat(tipe, r)) {
         db().update(tab, r.id, tipe === 'dokter' ? catatJadwalLama({ status: 'Diarsipkan', diubah: env().nowStr() }, r, '{}') : { status: 'Diarsipkan', diubah: env().nowStr() });
         if (akun) { db().update('Pengguna', akun.id, { aktif: 'Tidak' }); cabutSesi(akun.id); }
@@ -1336,7 +1346,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   aksi('tim.nonaktif', {
     roles: ['owner'], tulis: true, fn: function (ctx, p) {
       var tab = p.tipe === 'dokter' ? 'Dokter' : 'Pegawai', r = db().get(tab, str(p.id)); if (!r) throw galat('NOT_FOUND', 'Data tidak ditemukan.');
-      var status = p.aktif ? 'Aktif' : 'Nonaktif';
+      var status = p.aktif ? 'Aktif' : 'Nonaktif'; if (tab === 'Dokter' && !p.aktif && r.status === 'Aktif') lepasPraktik(ctx, r);
       db().update(tab, r.id, tab === 'Dokter' ? catatJadwalLama({ status: status, diubah: env().nowStr() }, r, p.aktif ? r.jadwal_praktik : '{}') : { status: status, diubah: env().nowStr() });
       if (r.pengguna_id && db().get('Pengguna', r.pengguna_id)) { db().update('Pengguna', r.pengguna_id, { aktif: p.aktif ? 'Ya' : 'Tidak' }); if (!p.aktif) cabutSesi(r.pengguna_id); }
       audit(ctx, status.toUpperCase(), tab, r.id, r.nama);
@@ -1384,7 +1394,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * ===================================================================== */
   aksi('klinik.get', {
     roles: ['owner'], fn: function () {
-      var s = pengaturan();
+      var s = pengaturan(); if (!s.logo_v) s.logo = '';                                    // v2.8.0: logo unggahan lama tetap tersimpan, tetapi yang tampil logo baru bawaan aplikasi
       return { pengaturan: s, wa_token_ada: !!env().prop('FONNTE_TOKEN'), wa_token_samar: env().samarkan(env().prop('FONNTE_TOKEN')) };
     }
   });
@@ -1410,6 +1420,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       ['resv_batas_1', 'resv_batas_2'].forEach(function (k) { if (!(k in d)) return; if (str(d[k]) && !validJam(str(d[k]))) f[k] = 'Jam tidak valid'; else kv[k] = str(d[k]); });
       if (Object.keys(f).length) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', f);
       ['tagline', 'logo', 'alamat', 'telepon', 'email', 'jam_operasional', 'mode_wa', 'ambang_stok', 'poli'].forEach(function (k) { if (k in d) kv[k] = str(d[k]).slice(0, 300); });
+      if ('logo' in kv && !pengaturan().logo_v) { if (kv.logo) kv.logo_v = '2.8.0'; else delete kv.logo; }   // v2.8.0: logo yang diunggah mulai versi ini menggantikan logo bawaan
       setPengaturan(kv);
       audit(ctx, 'UBAH', 'Pengaturan', '', Object.keys(kv).join(', '));
       return { ok: true };
@@ -1803,7 +1814,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
    * PENGINGAT WHATSAPP — PRD F7 (pola gas-notifikasi-wa-crm)
    * Semi-otomatis: tombol wa.me berisi teks. Otomatis: antrean → pemicu Fonnte.
    * ===================================================================== */
-  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', rekening: 'Nomor rekening', qris: 'QRIS', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi: pilih jam lain', resv_pilih: 'Minta pasien memilih jam', resv_chat: 'Chat soal reservasi', resv_bagi: 'Bagikan tautan reservasi', resv_catat: 'Reservasi lewat chat tercatat', resv_ajakan: 'Ajakan reservasi (tambahan balasan AI)', lokasi: 'Titik lokasi (tambahan balasan AI)', ai_tunggu: 'Balasan "akan dibalas staf"', tanya_klinik: 'Pasien bertanya ke klinik', uji_wa: 'Pesan tes WhatsApp', db_sepi: 'Pengingat database (Owner)', db_putus: 'Database tidak bisa dihubungi (Owner)', db_uji: 'Tes pengingat database (Owner)', jasa_dokter: 'Rincian jasa dokter', bebas: 'Pesan bebas' };
+  var LABEL_WA = { h1: 'Pengingat H-1 jadwal', kontrol: 'Kontrol rutin', pelunasan: 'Pengingat pelunasan', jadwal_baru: 'Konfirmasi jadwal baru', bayar: 'Terima kasih & kwitansi', rekening: 'Nomor rekening', qris: 'QRIS', resv_ok: 'Reservasi dikonfirmasi', resv_tolak: 'Reservasi: pilih jam lain', resv_pilih: 'Minta pasien memilih jam', resv_chat: 'Chat soal reservasi', resv_bagi: 'Bagikan tautan reservasi', resv_catat: 'Reservasi lewat chat tercatat', resv_ajakan: 'Ajakan reservasi (tambahan balasan AI)', lokasi: 'Titik lokasi (tambahan balasan AI)', ai_tunggu: 'Balasan "akan dibalas staf"', tanya_klinik: 'Pasien bertanya ke klinik', uji_wa: 'Pesan tes WhatsApp', db_sepi: 'Pengingat database (Owner)', db_putus: 'Database tidak bisa dihubungi (Owner)', db_uji: 'Tes pengingat database (Owner)', ganti_dokter: 'Kabar ganti dokter ke pasien', minta_ganti: 'Permintaan menggantikan ke dokter', jasa_dokter: 'Rincian jasa dokter', bebas: 'Pesan bebas' };
   var LABEL_WA_LAMA = { cicilan_h3: 'Cicilan H-3 (lama)', cicilan_h0: 'Cicilan hari-H (lama)', tunggakan: 'Tunggakan (lama)' };   // riwayat v1.x saja
   function isiTemplate(isi, v) {
     isi = str(isi);
@@ -1979,6 +1990,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     ['db_sepi', 'Halo 😊 Sudah {hari} hari belum ada data yang ditambah atau diubah di aplikasi {nama_klinik}. Paket gratis Supabase menjeda database yang sepi selama 7 hari.\n\nYuk buka aplikasi, lalu tambah atau ubah satu data, misalnya konfirmasi reservasi atau perbarui stok:\n{link_aplikasi}'],
     ['db_putus', 'Halo, database Supabase {nama_klinik} lagi tidak bisa dihubungi. Kemungkinan proyeknya sedang dijeda.\n\n1. Buka https://supabase.com/dashboard, pilih proyek klinik, lalu tekan Resume project.\n2. Kalau mendesak, buka aplikasi, menu Integrasi, tab Database, lalu tekan Kembali ke Spreadsheet.\n\n{link_aplikasi}'],
     ['db_uji', 'Halo 😊 Ini cuma pesan tes. Pengingat database {nama_klinik} nanti dikirim ke sini kalau datanya lama tidak diubah.'],
+    ['ganti_dokter', 'Halo Kak {nama} 😊 Mau ngabarin, kunjungan Kakak di {nama_klinik} {tanggal} pukul {jam} nanti ditangani {dokter} ya, menggantikan {dokter_asal} yang sedang berhalangan. Jamnya tetap sama. Kalau ada pertanyaan, balas pesan ini aja ya Kak.'],
+    ['minta_ganti', 'Halo {nama} 😊 {dokter_asal} minta tolong digantikan praktik di {nama_klinik}:\n\n{tanggal}, {shift}\nJam {jam}\nPasien terdaftar: {jumlah_pasien}\nAlasan: {alasan}\n\nKalau bisa, buka aplikasi lalu tekan "Saya bisa" di Jadwal, tab Dokter Praktik ya, Dok. Terima kasih 🙏\n{link_aplikasi}'],
     ['jasa_dokter', 'Halo {nama}, ini rincian jasa bulan *{periode}* ya 😊\n\n{rincian}\n\nTotal dibayar pasien: Rp{dibayar_pasien}\nBiaya lab: Rp{biaya_lab}\nBHP: Rp{bhp}\nBiaya tindakan: Rp{biaya_tindakan}\nGF ({jumlah_shift} shift): Rp{gf}\n*Jasa dokter: Rp{total}*\n\nIni belum dibayarkan. Mohon dicek dulu ya, Dok. Kalau sudah sesuai, tekan "Sudah sesuai" di menu Jasa Saya. Terima kasih 🙏\n{nama_klinik}']
   ];
   var INFO_TPL = {
@@ -1993,6 +2006,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     resv_ajakan: ['Ditambahkan di akhir balasan AI saat pasien ingin reservasi', 'link_reservasi', 'link_reservasi'], lokasi: ['Ditambahkan di akhir balasan AI saat pasien bertanya lokasi', 'link_maps', 'link_maps'],
     ai_tunggu: ['Balasan otomatis saat AI tidak bisa menjawab', 'nama_klinik jam_operasional'], tanya_klinik: ['Teks awal tombol Chat klinik di halaman reservasi pasien', 'tanggal jam dokter nama_klinik'],
     uji_wa: ['Pesan tes di Integrasi → WhatsApp', 'nama_klinik'], db_sepi: ['Pengingat ke Owner saat data lama tidak diubah', 'hari link_aplikasi nama_klinik'], db_putus: ['Kabar ke Owner saat database tidak bisa dihubungi', 'link_aplikasi nama_klinik'], db_uji: ['Pesan tes di Integrasi → Database', 'nama_klinik'],
+    ganti_dokter: ['Tombol Kabari WA setelah dokter diganti (Jadwal, tab Dokter Praktik)', 'nama tanggal jam dokter dokter_asal nama_klinik', 'dokter'], minta_ganti: ['Ke dokter yang diminta menggantikan', 'nama dokter_asal tanggal shift jam jumlah_pasien alasan nama_klinik link_aplikasi'],
     jasa_dokter: ['Tombol Kirim rincian ke dokter di Bendahara. Tanpa nama pasien', 'nama periode rincian dibayar_pasien biaya_lab bhp biaya_tindakan jumlah_shift gf total link_aplikasi nama_klinik', 'total']
   };
   /* Isi bawaan versi sebelumnya. Baris yang masih persis sama = belum pernah diubah Owner → ditampilkan dan dikirim memakai bawaan baru.
@@ -2026,7 +2040,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   };
   function pesanTpl(jenis, v) { var s = pengaturan(); return isiTemplate(templateJenis(jenis), Object.assign({ nama_klinik: s.nama_klinik, jam_operasional: s.jam_operasional || 'jam operasional' }, v)); }
   CC.pesanTpl = pesanTpl;
-  var VARIABEL_WA = ['{nama}', '{nama_klinik}', '{tanggal}', '{jam}', '{dokter}', '{nominal}', '{untuk}', '{bank}', '{nomor_rekening}', '{atas_nama}', '{link_qris}', '{no_kwitansi}', '{metode}', '{rincian}', '{status_bayar}', '{link_kwitansi}', '{status}', '{keluhan}', '{kontak}', '{jam_operasional}', '{link_reservasi}', '{link_maps}', '{hari}', '{link_aplikasi}', '{periode}', '{dibayar_pasien}', '{biaya_lab}', '{bhp}', '{biaya_tindakan}', '{jumlah_shift}', '{gf}', '{total}'];
+  var VARIABEL_WA = ['{nama}', '{nama_klinik}', '{tanggal}', '{jam}', '{dokter}', '{nominal}', '{untuk}', '{bank}', '{nomor_rekening}', '{atas_nama}', '{link_qris}', '{no_kwitansi}', '{metode}', '{rincian}', '{status_bayar}', '{link_kwitansi}', '{status}', '{keluhan}', '{kontak}', '{jam_operasional}', '{link_reservasi}', '{link_maps}', '{hari}', '{link_aplikasi}', '{periode}', '{dibayar_pasien}', '{biaya_lab}', '{bhp}', '{biaya_tindakan}', '{jumlah_shift}', '{gf}', '{total}', '{dokter_asal}', '{shift}', '{jumlah_pasien}', '{alasan}'];
   var NOTIF_AWAL = { aktif: { h1: true, kontrol: true, pelunasan: true, jadwal_baru: false, bayar: true }, hari_jadwal: 1, hari_pelunasan: 14, kirim_harian: false, jam_kirim: 8 };
   function notifWA(s) {
     var o = json((s || pengaturan()).wa_notif, {}) || {}, a = o.aktif || {}, h = { aktif: {} };
@@ -2316,23 +2330,28 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     return g && !str(g.sampai) && str(t.dibuat || t.tanggal).slice(0, 10) <= str(g.tanggal).slice(0, 10) ? g : null;
   }
   function urutJam(jam) { var x = str(jam).split('-'); return [str(x[0]), str(x[1])]; }
-  /* Shift praktik satu bulan: otomatis dari jadwal praktik, lalu perubahan dari Shift_Jasa. */
-  function shiftBulan(per) {
-    var today = env().today(), now = env().nowStr(), sj = shiftJam(), out = [], peta = {}, dMap = petaDokter(), ubah = {}, tambah = [];
-    db().all('Shift_Jasa').forEach(function (x) { if (str(x.tanggal).slice(0, 7) !== per) return; if (x.status === 'tambah') tambah.push(x); else ubah[x.id] = x; });
+  /* Shift praktik satu bulan (sampai hari ini) untuk hitungan jasa & GF. */
+  function shiftBulan(per) { var akhir = tambahHari(bulanKe(per + '-01', 1) + '-01', -1), today = env().today(); return shiftRentang(per + '-01', akhir < today ? akhir : today); }
+  /* v2.8.0: SATU sumber shift untuk jasa, GF, halaman pendaftaran, jadwal, dan layar Dokter Praktik. Boleh tanggal mendatang.
+     Otomatis dari jadwal praktik mingguan (hari Minggu: dari Jadwal Minggu), lalu perubahan dari Shift_Jasa. hanya = { tanggal: 1 } untuk membatasi hari yang dihitung. */
+  function shiftRentang(dari, sampai, hanya) {
+    var now = env().nowStr(), s0 = pengaturan(), sj = shiftJam(s0), out = [], peta = {}, dMap = petaDokter(), ubah = {}, tambah = [], minggu = {};
+    db().all('Shift_Jasa').forEach(function (x) { var g = str(x.tanggal); if (g < dari || g > sampai || (hanya && !hanya[g])) return; if (x.status === 'tambah') tambah.push(x); else if (x.status === 'minggu') minggu[g] = x; else ubah[x.id] = x; });
     function buat(d, tgl, kode, jam, dasar) {
-      var u = urutJam(jam), kunci = 'SHF-' + tgl + '-' + (CC.SHIFT_KODE[kode] ? kode : 'J') + '-' + d.id; if (peta[kunci] || !u[1]) return;
-      var o = { id: kunci, tanggal: tgl, shift: kode, label: CC.SHIFT_KODE[kode] || jam.replace('-', ' - '), mulai: u[0], selesai: u[1], asal: d.id, dokter_id: d.id, status: dasar, catatan: '', lewat: tgl + ' ' + u[1] <= now, tagihan: [] };
+      var u = urutJam(jam), kunci = 'SHF-' + tgl + '-' + (CC.SHIFT_KODE[kode] || kode === 'MG' ? kode : 'J') + '-' + d.id; if (peta[kunci] || !u[1]) return;
+      var o = { id: kunci, tanggal: tgl, shift: kode, label: CC.SHIFT_KODE[kode] || (kode === 'MG' ? 'Hari Minggu' : '') || jam.replace('-', ' - '), mulai: u[0], selesai: u[1], asal: d.id, dokter_id: d.id, status: dasar, catatan: '', lewat: tgl + ' ' + u[1] <= now, tagihan: [] };
       peta[kunci] = o; out.push(o);
     }
-    for (var t = per + '-01'; t.slice(0, 7) === per && t <= today; t = tambahHari(t, 1)) {
+    for (var t = dari; t <= sampai; t = tambahHari(t, 1)) {
+      if (hanya && !hanya[t]) continue;
       var h = HARI[new Date(t + 'T00:00:00Z').getUTCDay()];
+      if (h === 'min' && pakaiMinggu(t, s0)) { if (minggu[t] && dMap[minggu[t].dokter_id]) buat(dMap[minggu[t].dokter_id], t, 'MG', s0.minggu_jam, 'praktik'); continue; }
       Object.keys(dMap).forEach(function (id0) {
         var d = dMap[id0], v = str(jadwalPada(d, t)[h]); if (!v) return;
         if (v === 'S12') { buat(d, t, 'S1', sj.S1, 'praktik'); buat(d, t, 'S2', sj.S2, 'praktik'); } else buat(d, t, v, jamPraktik(v, sj), 'praktik');
       });
     }
-    tambah.forEach(function (x) { var d = dMap[x.dokter_id]; if (d && str(x.tanggal) <= today && sj[x.shift]) { buat(d, str(x.tanggal), x.shift, sj[x.shift], 'tambah'); var o = peta['SHF-' + x.tanggal + '-' + x.shift + '-' + d.id]; if (o) { o.catatan = str(x.catatan); if (o.status === 'tambah') o.tambahan = x.id; } } });
+    tambah.forEach(function (x) { var d = dMap[x.dokter_id]; if (d && sj[x.shift]) { buat(d, str(x.tanggal), x.shift, sj[x.shift], 'tambah'); var o = peta['SHF-' + x.tanggal + '-' + x.shift + '-' + d.id]; if (o) { o.catatan = str(x.catatan); if (o.status === 'tambah') o.tambahan = x.id; } } });
     out.forEach(function (o) {
       var x = ubah[o.id]; if (!x) return; o.catatan = str(x.catatan);
       if (x.status === 'kosong') o.status = 'kosong';
@@ -2346,6 +2365,294 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     });
     return out;
   }
+  /* =====================================================================
+   * v2.8.0 DOKTER PRAKTIK PER TANGGAL (PRD F25): ganti dokter + hari Minggu
+   * ---------------------------------------------------------------------
+   * Semua memakai tabel Shift_Jasa yang sudah ada:
+   *   SHF-<tgl>-<shift>-<dokter>  status ganti   : shift itu dipegang pengganti_id
+   *   MNT-SHF-…                   status minta   : dokter_id meminta pengganti_id; 'tolak' = tidak bisa
+   *   MGU-<tgl>                   status minggu  : dokter_id yang mengisi hari Minggu itu (id unik = satu dokter per Minggu)
+   * Dokter hanya boleh mengubah shift miliknya yang belum dimulai, supaya GF tidak bisa diklaim setelah harinya lewat.
+   * ===================================================================== */
+  function hariMinggu(tgl) { return new Date(tgl + 'T00:00:00Z').getUTCDay() === 0; }
+  function pakaiMinggu(tgl, s) { var m = str((s || pengaturan()).minggu_mulai); return !!m && tgl >= m && hariMinggu(tgl); }
+  /* Mulai Minggu terdekat, hari Minggu sudah memakai Jadwal Minggu (jadwal mingguan 'min' tidak dipakai lagi)? */
+  function mingguBaru() { var t = env().today(); while (!hariMinggu(t)) t = tambahHari(t, 1); return pakaiMinggu(t); }
+  /* { tanggal: [shift] } hanya untuk tanggal yang berbeda dari jadwal mingguan. Tanggal lain memakai jadwal mingguan apa adanya. */
+  function jadwalKhusus(dari, sampai) {
+    var hanya = {}, s = pengaturan(), o = {};
+    db().all('Shift_Jasa').forEach(function (x) { var t = str(x.tanggal); if (t >= dari && t <= sampai && /^(ganti|kosong|tambah|minggu)$/.test(x.status)) hanya[t] = 1; });
+    for (var t = dari; t <= sampai; t = tambahHari(t, 1)) if (pakaiMinggu(t, s)) hanya[t] = 1;
+    var ada = Object.keys(hanya); if (!ada.length) return o; ada.forEach(function (k) { o[k] = []; });
+    shiftRentang(dari, sampai, hanya).forEach(function (x) { o[x.tanggal].push(x); }); return o;
+  }
+  function shiftMilik(d, tgl, kh) { return ((kh || {})[tgl] || []).filter(function (o) { return o.dokter_id === d.id && o.status !== 'kosong'; }); }
+  function jamPraktikTgl(d, tgl, kh, sj) {
+    if ((kh || {})[tgl]) return shiftMilik(d, tgl, kh).map(function (o) { return o.mulai + '-' + o.selesai; }).join(', ');
+    return jamPraktik(json(d.jadwal_praktik, {})[HARI[new Date(tgl + 'T00:00:00Z').getUTCDay()]], sj);
+  }
+  function jamTitik(o) { return (o.mulai + ' - ' + o.selesai).replace(/:/g, '.'); }
+  function teksPraktikTgl(d, tgl, kh, sj, dMap) {
+    if (!(kh || {})[tgl]) return teksPraktik(json(d.jadwal_praktik, {})[HARI[new Date(tgl + 'T00:00:00Z').getUTCDay()]], sj);
+    var m = shiftMilik(d, tgl, kh), dua = m.length === 2 && m.every(function (o) { return o.status === 'praktik' && CC.SHIFT_KODE[o.shift]; });
+    if (dua) return teksPraktik('S12', sj);
+    return m.map(function (o) { var j = o.mulai + '-' + o.selesai; return (o.shift === 'MG' || CC.SHIFT_KODE[o.shift] ? o.label + ' (' + j + ')' : j) + (o.status === 'ganti' ? ', menggantikan ' + namaDokter(dMap[o.asal]) : ''); }).join('; ');
+  }
+  function digantikan(d, tgl, kh, dMap) { var o = ((kh || {})[tgl] || []).filter(function (x) { return x.asal === d.id && x.status === 'ganti' && x.dokter_id !== d.id; })[0]; return o ? 'Digantikan ' + namaDokter(dMap[o.dokter_id]) : ''; }
+  /* Keterangan di halaman pendaftaran pasien */
+  function ketPraktik(d, tgl, kh, dMap) {
+    return shiftMilik(d, tgl, kh).map(function (o) {
+      if (o.status === 'ganti') return 'Menggantikan ' + namaDokter(dMap[o.asal]) + (o.shift === 'MG' ? ' di hari Minggu · ' + jamTitik(o) : CC.SHIFT_KODE[o.shift] ? ' di ' + o.label : ' · ' + jamTitik(o));
+      return o.shift === 'MG' ? 'Dokter hari Minggu · ' + jamTitik(o) : '';
+    }).filter(Boolean).join('. ');
+  }
+  /* Bahan AI: perubahan dokter 14 hari ke depan */
+  function teksKhususAI(today) {
+    var kh = jadwalKhusus(today, tambahHari(today, 13)), dMap = petaDokter(), brs = [];
+    Object.keys(kh).sort().forEach(function (t) {
+      var a = kh[t].filter(function (o) { return o.shift === 'MG' || o.status !== 'praktik'; }).map(function (o) { return o.status === 'kosong' ? o.label + ' ' + namaDokter(dMap[o.asal]) + ' libur' : namaDokter(dMap[o.dokter_id]) + ' ' + o.label + ' (' + o.mulai + '-' + o.selesai + ')' + (o.status === 'ganti' ? ' menggantikan ' + namaDokter(dMap[o.asal]) : ''); });
+      if (pakaiMinggu(t) && !kh[t].some(function (o) { return o.status !== 'kosong'; })) a.push('belum ada dokter, tidak bisa reservasi');
+      if (a.length) brs.push('- ' + NAMA_HARI[new Date(t + 'T00:00:00Z').getUTCDay()] + ' ' + t + ': ' + a.join('; '));
+    });
+    return brs.length ? 'Perubahan dokter pada tanggal tertentu (mengalahkan jadwal mingguan di atas):\n' + brs.join('\n') + '\n' : '';
+  }
+  function shiftId(sid) { sid = str(sid); var t = sid.slice(4, 14); return /^SHF-/.test(sid) && validTanggal(t) ? shiftRentang(t, t).filter(function (o) { return o.id === sid; })[0] || null : null; }
+  function sudahMulai(o) { return o.tanggal + ' ' + o.mulai <= env().nowStr().slice(0, 16); }
+  function dalamShift(o, jam) { var m = menit(str(jam).slice(0, 5)); return m >= menit(o.mulai) && m < menit(o.selesai); }
+  function shiftDigantikan(dokterId, tgl, jam) {
+    if (!db().all('Shift_Jasa').some(function (x) { return x.tanggal === tgl && x.status === 'ganti' && x.dokter_id === dokterId; })) return null;
+    var semua = shiftRentang(tgl, tgl), o = semua.filter(function (x) { return x.asal === dokterId && x.status === 'ganti' && x.dokter_id !== dokterId && dalamShift(x, jam); })[0];
+    return o ? { nama: namaDokter(db().get('Dokter', o.dokter_id)), label: o.label } : null;
+  }
+  /* Pasien yang belum ditangani di shift itu + reservasi yang masih menunggu. Yang sudah punya rekam medis/tagihan tidak ikut pindah. */
+  function pasienShift(o, dokterId) {
+    var kerja = {}; ['Rekam_Medis', 'Tagihan'].forEach(function (t) { db().all(t).forEach(function (r) { if (r.jadwal_id && r.status !== 'Batal') kerja[r.jadwal_id] = 1; }); });
+    return {
+      jadwal: db().all('Jadwal').filter(function (j) { return j.dokter_id === dokterId && j.tanggal === o.tanggal && (j.status === 'Terjadwal' || j.status === 'Hadir') && !kerja[j.id] && dalamShift(o, j.jam); }),
+      resv: slotDitahan(dokterId).filter(function (r) { return r.tanggal === o.tanggal && dalamShift(o, r.jam); })
+    };
+  }
+  function cekPengganti(o, gt) {
+    if (!gt || gt.status !== 'Aktif') throw galat('VALIDATION', 'Pilih dokter pengganti.', { pengganti_id: 'Pilih dokter pengganti' });
+    if (gt.id === o.dokter_id) throw galat('VALIDATION', namaDokter(gt) + ' memang sudah praktik di shift ini.', { pengganti_id: 'Sudah praktik di shift ini' });
+    var s = shiftRentang(o.tanggal, o.tanggal).filter(function (y) { return y.id !== o.id && y.dokter_id === gt.id && y.status !== 'kosong' && y.mulai < o.selesai && o.mulai < y.selesai; })[0];
+    if (s) throw galat('BENTROK', namaDokter(gt) + ' sudah punya ' + s.label + ' di jam yang sama.', { pengganti_id: 'Sudah praktik di jam itu' });
+    var a = pasienShift(o, o.dokter_id), milik = db().all('Jadwal').filter(function (j) { return j.dokter_id === gt.id && j.tanggal === o.tanggal && j.status !== 'Batal' && j.status !== 'Selesai'; }).concat(slotDitahan(gt.id).filter(function (r) { return r.tanggal === o.tanggal; }));
+    a.jadwal.concat(a.resv).forEach(function (x) {
+      var m = menit(x.jam), b = milik.filter(function (y) { return beririsan(m, m + (num(x.durasi) || DURASI_BAWAAN), y); })[0];
+      if (b) throw galat('BENTROK', namaDokter(gt) + ' sudah punya pasien pukul ' + b.jam + ', bentrok dengan pasien pukul ' + x.jam + ' yang akan dipindah. Ubah dulu jamnya di Jadwal.', { pengganti_id: 'Pasien bentrok pukul ' + x.jam });
+    });
+    [o.asal, o.dokter_id, gt.id].forEach(function (d) { tolakShiftDibayar(o, d); });
+  }
+  function pindahPasien(o, dari, ke) {
+    var a = pasienShift(o, dari), now = env().nowStr(), pindah = {};
+    a.jadwal.forEach(function (j) { pindah[j.id] = 1; db().update('Jadwal', j.id, { dokter_id: ke, diubah: now }); });
+    db().all('Reservasi_WA').filter(function (r) { return (str(r.jadwal_id) && pindah[r.jadwal_id]) || a.resv.some(function (x) { return x.id === r.id; }); }).forEach(function (r) { db().update('Reservasi_WA', r.id, { dokter_id: ke, diubah: now }); });
+    return a;
+  }
+  /* Pergantian berlaku: catat, pindahkan pasien, tutup permintaan yang masih terbuka. gt = dokter asal → kembali sesuai jadwal. */
+  function terapkanGanti(ctx, o, gt, catatan) {
+    var ada = db().get('Shift_Jasa', o.id), asal = db().get('Dokter', o.asal), a = pindahPasien(o, o.dokter_id, gt.id);
+    if (gt.id === o.asal) { if (ada) db().remove('Shift_Jasa', o.id); }
+    else {
+      var row = { id: o.id, tanggal: o.tanggal, shift: o.shift, dokter_id: o.asal, status: 'ganti', pengganti_id: gt.id, catatan: str(catatan).slice(0, 200), dicatat_oleh: ctx.u.n, diubah: env().nowStr() };
+      if (ada) db().update('Shift_Jasa', o.id, row); else db().insert('Shift_Jasa', [row]);
+    }
+    if (db().get('Shift_Jasa', 'MNT-' + o.id)) db().remove('Shift_Jasa', 'MNT-' + o.id);
+    audit(ctx, 'UBAH', 'Shift_Jasa', o.id, namaDokter(asal) + ' ' + o.tanggal + ' ' + o.label + ': ' + (gt.id === o.asal ? 'kembali sesuai jadwal' : 'digantikan ' + namaDokter(gt)) + ', ' + (a.jadwal.length + a.resv.length) + ' pasien ikut pindah');
+    return a;
+  }
+  /* Dokter dinonaktifkan/dihapus: shift mendatang yang ia gantikan kembali ke dokter asal, hari Minggunya dibuka lagi (atau diteruskan ke penggantinya). */
+  function lepasPraktik(ctx, d) {
+    var today = env().today();
+    db().all('Shift_Jasa').filter(function (x) { return str(x.tanggal) >= today && (x.dokter_id === d.id || x.pengganti_id === d.id); }).map(function (x) { return x.id; }).forEach(function (xid) {
+      var x = db().get('Shift_Jasa', xid); if (!x) return;
+      if (/^MNT-/.test(xid)) { db().remove('Shift_Jasa', xid); return; }
+      var o = xid.indexOf('MGU-') === 0 ? shiftRentang(x.tanggal, x.tanggal).filter(function (y) { return y.shift === 'MG' && y.asal === d.id; })[0] : x.status === 'ganti' ? shiftId(xid) : null;
+      if (!o || sudahMulai(o)) return;
+      if (x.pengganti_id === d.id) { var asal = db().get('Dokter', o.asal); if (asal && o.dokter_id === d.id) terapkanGanti(ctx, o, asal, ''); return; }
+      var ke = o.dokter_id !== d.id ? o.dokter_id : '';                                      // pengganti yang sudah setuju tetap memegang shift itu
+      if (x.status === 'minggu') { if (ke) db().update('Shift_Jasa', xid, { dokter_id: ke }); else db().remove('Shift_Jasa', xid); if (db().get('Shift_Jasa', o.id)) db().remove('Shift_Jasa', o.id); }
+      else if (ke && CC.SHIFT_KODE[o.shift]) { db().remove('Shift_Jasa', xid); db().insert('Shift_Jasa', [{ id: 'SHT-' + o.tanggal + '-' + o.shift + '-' + ke, tanggal: o.tanggal, shift: o.shift, dokter_id: ke, status: 'tambah', pengganti_id: '', catatan: 'Menggantikan ' + namaDokter(d), dicatat_oleh: ctx.u.n, diubah: env().nowStr() }]); }
+    });
+  }
+  /* Permintaan yang masih menunggu jawaban: dokter = yang ditujukan kepadanya, Owner/Admin = semua */
+  function mintaTerbuka(u) {
+    if (['owner', 'admin', 'dokter'].indexOf(u.r) < 0) return [];
+    var today = env().today();
+    return db().all('Shift_Jasa').filter(function (x) { return x.status === 'minta' && str(x.tanggal) >= today && (u.r !== 'dokter' || (u.f && x.pengganti_id === u.f)); })
+      .map(function (x) { return { x: x, o: shiftId(str(x.id).slice(4)) }; }).filter(function (m) { return m.o && m.o.status !== 'kosong' && m.o.dokter_id === m.x.dokter_id && !sudahMulai(m.o); });
+  }
+  var PRAKTIK = ['owner', 'admin', 'dokter'];
+  function hitungPasien() {
+    var m = {}, tambah = function (x) { var k = x.tanggal + '|' + x.dokter_id; (m[k] = m[k] || []).push(x.jam); }, today = env().today();
+    db().all('Jadwal').forEach(function (j) { if (j.tanggal >= today && j.status !== 'Batal') tambah(j); });
+    db().all('Reservasi_WA').forEach(function (r) { if (r.status === STATUS_RESV && str(r.jam) && r.tanggal >= today) tambah(r); });
+    return function (o, d) { return (m[o.tanggal + '|' + (d || o.dokter_id)] || []).filter(function (j) { return dalamShift(o, j); }).length; };
+  }
+  function ringkasShift(o, dk, n) { return { id: o.id, tanggal: o.tanggal, shift: o.shift, label: o.label, jam: jamTitik(o), asal: o.asal, asal_nama: namaDokter(dk[o.asal]), dokter_id: o.dokter_id, dokter: namaDokter(dk[o.dokter_id]), status: o.status, catatan: o.catatan, pasien: n(o), mulai: sudahMulai(o), minggu: o.shift === 'MG' }; }
+  function ringkasMinta(x, o, dk, n) { return { id: x.id, status: x.status, dari: namaDokter(dk[x.dokter_id]), dari_id: x.dokter_id, ke: namaDokter(dk[x.pengganti_id]), ke_id: x.pengganti_id, alasan: str(x.catatan), tanggal: o.tanggal, label: o.label, jam: jamTitik(o), pasien: n(o) }; }
+  function pesanMinta(x, o, dk, n, urlApp) {
+    var d = dk[x.pengganti_id] || {}, wa = normWA(d.wa) || '';
+    var teks = pesanTpl('minta_ganti', { nama: (str(d.gelar) + ' ' + str(d.nama).split(' ')[0]).trim(), dokter_asal: namaDokter(dk[x.dokter_id]), tanggal: NAMA_HARI[new Date(o.tanggal + 'T00:00:00Z').getUTCDay()] + ' ' + tglIndo(o.tanggal), shift: o.label, jam: jamTitik(o), jumlah_pasien: String(n(o)), alasan: str(x.catatan) || '-', link_aplikasi: urlApp || str(pengaturan().app_url) }).trim();
+    return { nomor: wa, teks: teks, url: wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(teks) : '' };
+  }
+  /* Kabar ke pasien yang dokternya berganti. dikabari = kabar terakhir memang menyebut dokter yang sekarang. */
+  function kabarGanti(j, o, dk, pMap) {
+    var x = pMap[j.pasien_id] || {}, wa = normWA(x.wa) || '', akhir = null;
+    db().all('Log_WA').forEach(function (l) { if (str(l.ref_id).indexOf('gd:' + j.id + ':') === 0 && l.status !== 'Gagal') akhir = l; });
+    var ganti = o.status === 'ganti', ke = akhir ? str(akhir.ref_id).split(':')[2] : '';
+    var v = { nama: str(x.nama).split(' ')[0], tanggal: tglIndo(j.tanggal), jam: j.jam, dokter: namaDokter(dk[j.dokter_id]), dokter_asal: namaDokter(dk[o.asal]) }, jenis = ganti ? 'ganti_dokter' : 'jadwal_baru';
+    return { id: j.id, jam: j.jam, pasien: str(x.nama), pasien_id: j.pasien_id, wa: ya(x.optout_wa) ? '' : wa, optout: ya(x.optout_wa), dikabari: ke === j.dokter_id, perlu: ganti || (!!ke && ke !== j.dokter_id), jenis: jenis, pesan: pesanTpl(jenis, v).slice(0, 1000) };
+  }
+  function daftarKabar(o, dk) { var pMap = petaPasien(); return pasienShift(o, o.dokter_id).jadwal.sort(function (a, b) { return str(a.jam).localeCompare(str(b.jam)); }).map(function (j) { return kabarGanti(j, o, dk, pMap); }); }
+  function pilihanDokter() { return db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; }).map(function (d) { return { id: d.id, nama: namaDokter(d) }; }); }
+
+  aksi('praktik.data', {
+    roles: PRAKTIK, fn: function (ctx) {
+      var u = ctx.u, today = env().today(), dk = petaDokter(), n = hitungPasien(), dr = u.r === 'dokter';
+      var h = { hari_ini: today, peran: u.r, dokter: pilihanDokter(), otomatis: waOtomatisSiap(), minta: mintaTerbuka(u).map(function (m) { return ringkasMinta(m.x, m.o, dk, n); }).sort(function (a, b) { return a.tanggal.localeCompare(b.tanggal); }) };
+      if (!dr) {                                                                             // Owner/Admin: pergantian yang akan datang + pasien yang perlu dikabari
+        var hanya = {}; db().all('Shift_Jasa').forEach(function (x) { if (str(x.tanggal) >= today && (x.status === 'ganti')) hanya[x.tanggal] = 1; });
+        var tgl = Object.keys(hanya).sort();
+        h.ganti = !tgl.length ? [] : shiftRentang(tgl[0], tgl[tgl.length - 1], hanya).filter(function (o) { return o.status === 'ganti' && !o.lewat; }).sort(function (a, b) { return (a.tanggal + a.mulai).localeCompare(b.tanggal + b.mulai); }).map(function (o) { var r = ringkasShift(o, dk, n); r.kabar = daftarKabar(o, dk); return r; });
+        return h;
+      }
+      var saya = str(u.f), sampai = tambahHari(today, 60);
+      h.shift = !saya ? [] : shiftRentang(today, sampai).filter(function (o) { return (o.asal === saya || o.dokter_id === saya) && !o.lewat && o.status !== 'kosong'; }).sort(function (a, b) { return (a.tanggal + a.mulai).localeCompare(b.tanggal + b.mulai); }).map(function (o) {
+        var r = ringkasShift(o, dk, n), x = db().get('Shift_Jasa', 'MNT-' + o.id); r.milik = o.dokter_id === saya;
+        if (x && x.dokter_id === saya && r.milik && !r.mulai) { r.minta = ringkasMinta(x, o, dk, n); if (x.status === 'minta' && !h.otomatis) r.minta.url = pesanMinta(x, o, dk, n).url; }
+        return r;
+      });
+      return h;
+    }
+  });
+  aksi('praktik.notif', { roles: PRAKTIK, fn: function (ctx) { return { menunggu: mintaTerbuka(ctx.u).length }; } });
+  /* Formulir Admin/Owner: shift di satu tanggal + dokter yang tidak bisa dipilih karena praktik di jam yang sama */
+  aksi('praktik.hari', {
+    roles: KASIR, fn: function (ctx, p) {
+      var t = str(p.tanggal), dk = petaDokter(), n = hitungPasien(); if (!validTanggal(t)) throw galat('VALIDATION', 'Tanggal tidak valid.', { tanggal: 'Tanggal tidak valid' });
+      var semua = shiftRentang(t, t);
+      return { tanggal: t, lewat: t < env().today(), shift: semua.filter(function (o) { return o.status !== 'kosong' && !o.lewat; }).sort(function (a, b) { return a.mulai.localeCompare(b.mulai) || namaDokter(dk[a.asal]).localeCompare(namaDokter(dk[b.asal])); }).map(function (o) {
+        var r = ringkasShift(o, dk, n); r.sibuk = semua.filter(function (y) { return y.id !== o.id && y.status !== 'kosong' && y.mulai < o.selesai && o.mulai < y.selesai; }).map(function (y) { return y.dokter_id; }); return r;
+      }) };
+    }
+  });
+  function shiftUbah(sid) {
+    var o = shiftId(sid); if (!o || o.status === 'kosong') throw galat('NOT_FOUND', 'Shift tidak ditemukan. Muat ulang halaman.');
+    if (o.lewat) throw galat('VALIDATION', 'Shift ini sudah lewat. Untuk shift yang sudah lewat, Owner atau Bendahara mengubahnya di Bendahara, Jasa dokter, Per shift.');
+    return o;
+  }
+  aksi('praktik.ganti', {
+    roles: KASIR, tulis: true, fn: function (ctx, p) {
+      var o = shiftUbah(p.id), kembali = !!p.kembali, gt = db().get('Dokter', kembali ? o.asal : str(p.pengganti_id)), dk = petaDokter();
+      if (kembali && o.dokter_id === o.asal) throw galat('VALIDATION', 'Shift ini memang sudah sesuai jadwal.');
+      cekPengganti(o, gt); var a = terapkanGanti(ctx, o, gt, p.catatan), k = shiftId(o.id);
+      return { id: o.id, dokter: namaDokter(gt), pindah: a.jadwal.length + a.resv.length, menunggu: a.resv.length, otomatis: waOtomatisSiap(), kabar: daftarKabar(k, dk).filter(function (x) { return x.perlu; }) };
+    }
+  });
+  aksi('praktik.minta', {
+    roles: ['dokter'], tulis: true, fn: function (ctx, p) {
+      var o = shiftUbah(p.id), gt = db().get('Dokter', str(p.pengganti_id)), now = env().nowStr();
+      if (!ctx.u.f || o.dokter_id !== ctx.u.f) throw galat('FORBIDDEN', 'Hanya bisa mencari pengganti untuk shift sendiri.');
+      if (sudahMulai(o)) throw galat('VALIDATION', 'Shift ini sudah dimulai. Minta Admin atau Owner yang mengubahnya.');
+      if (gt && gt.id === o.asal && o.asal !== ctx.u.f) throw galat('VALIDATION', namaDokter(gt) + ' yang tadinya berhalangan. Pilih dokter lain, atau minta Admin mengembalikan shift ini.', { pengganti_id: 'Pilih dokter lain' });
+      cekPengganti(o, gt);
+      var row = { id: 'MNT-' + o.id, tanggal: o.tanggal, shift: o.shift, dokter_id: ctx.u.f, status: 'minta', pengganti_id: gt.id, catatan: str(p.alasan).slice(0, 200), dicatat_oleh: ctx.u.n, diubah: now };
+      if (db().get('Shift_Jasa', row.id)) db().update('Shift_Jasa', row.id, row); else db().insert('Shift_Jasa', [row]);
+      audit(ctx, 'MINTA', 'Shift_Jasa', row.id, ctx.u.n + ' minta digantikan ' + namaDokter(gt) + ' ' + o.tanggal + ' ' + o.label);
+      var m = pesanMinta(row, o, petaDokter(), hitungPasien(), urlAplikasi(p)), oto = waOtomatisSiap();
+      if (m.nomor && oto) db().insert('Log_WA', [{ id: id('WA'), waktu: now, pasien_id: '', jenis: 'minta_ganti', mode: 'Otomatis', status: env().demo ? 'Terkirim (demo)' : 'Antri', tujuan: m.nomor, pesan: m.teks.slice(0, 1500), ref_id: 'mg:' + o.id + ':' + now, oleh: ctx.u.n }]);
+      return { id: row.id, dokter: namaDokter(gt), mode: !m.nomor ? 'tanpa_wa' : oto ? 'otomatis' : 'semi', url: oto ? '' : m.url };
+    }
+  });
+  function mintaAktif(xid) {
+    var x = db().get('Shift_Jasa', str(xid)), o = x && /^MNT-/.test(x.id) ? shiftId(x.id.slice(4)) : null;
+    if (!x || x.status !== 'minta' || !o || o.dokter_id !== x.dokter_id) throw galat('NOT_FOUND', 'Permintaan ini sudah tidak berlaku. Muat ulang halaman.');
+    return { x: x, o: o };
+  }
+  aksi('praktik.jawab', {
+    roles: ['dokter'], tulis: true, fn: function (ctx, p) {
+      var m = mintaAktif(p.id), gt = db().get('Dokter', ctx.u.f);
+      if (!ctx.u.f || m.x.pengganti_id !== ctx.u.f) throw galat('FORBIDDEN', 'Permintaan ini untuk dokter lain.');
+      if (sudahMulai(m.o)) throw galat('VALIDATION', 'Shift ini sudah dimulai. Minta Admin atau Owner yang mengubahnya.');
+      if (p.bisa !== true) { db().update('Shift_Jasa', m.x.id, { status: 'tolak', diubah: env().nowStr() }); audit(ctx, 'TOLAK', 'Shift_Jasa', m.x.id, ctx.u.n + ' tidak bisa menggantikan ' + m.o.tanggal + ' ' + m.o.label); return { status: 'tolak' }; }
+      cekPengganti(m.o, gt); var a = terapkanGanti(ctx, m.o, gt, m.x.catatan);
+      return { status: 'setuju', pindah: a.jadwal.length + a.resv.length };
+    }
+  });
+  aksi('praktik.batalMinta', {
+    roles: PRAKTIK, tulis: true, fn: function (ctx, p) {
+      var x = db().get('Shift_Jasa', str(p.id)); if (!x || !/^MNT-/.test(x.id)) throw galat('NOT_FOUND', 'Permintaan tidak ditemukan. Muat ulang halaman.');
+      if (ctx.u.r === 'dokter' && (!ctx.u.f || x.dokter_id !== ctx.u.f)) throw galat('FORBIDDEN', 'Hanya bisa membatalkan permintaan sendiri.');
+      db().remove('Shift_Jasa', x.id); audit(ctx, 'BATAL', 'Shift_Jasa', x.id, 'Permintaan pengganti dibatalkan'); return { id: x.id };
+    }
+  });
+  aksi('praktik.kabari', {
+    roles: KASIR, tulis: true, fn: function (ctx, p) {
+      var j = db().get('Jadwal', str(p.id)), dk = petaDokter(); if (!j) throw galat('NOT_FOUND', 'Jadwal tidak ditemukan.');
+      var o = shiftRentang(j.tanggal, j.tanggal).filter(function (y) { return y.dokter_id === j.dokter_id && y.status !== 'kosong' && dalamShift(y, j.jam); })[0], k = o && (j.status === 'Terjadwal' || j.status === 'Hadir') ? kabarGanti(j, o, dk, petaPasien()) : null;
+      if (!k || !k.perlu) throw galat('VALIDATION', 'Pasien ini tidak perlu dikabari lagi. Muat ulang halaman.');
+      if (!k.wa) throw galat('VALIDATION', k.optout ? 'Pasien ini tidak mau dikirimi WhatsApp.' : 'Pasien ini belum punya nomor WhatsApp.');
+      var oto = waOtomatisSiap(), now = env().nowStr();
+      if (oto && k.dikabari) return { id: j.id, mode: 'sudah' };                              // tombol tertekan dua kali
+      db().insert('Log_WA', [{ id: id('WA'), waktu: now, pasien_id: j.pasien_id, jenis: k.jenis, mode: oto ? 'Otomatis' : 'Semi', status: oto ? (env().demo ? 'Terkirim (demo)' : 'Antri') : 'Dibuka di WhatsApp', tujuan: k.wa, pesan: k.pesan, ref_id: 'gd:' + j.id + ':' + j.dokter_id + ':' + now, oleh: ctx.u.n }]);
+      return { id: j.id, mode: oto ? 'otomatis' : 'semi', url: oto ? '' : 'https://wa.me/' + k.wa + '?text=' + encodeURIComponent(k.pesan) };
+    }
+  });
+  /* ---------- Hari Minggu: satu shift, satu dokter, siapa cepat dia dapat ---------- */
+  aksi('praktik.minggu', {
+    roles: PRAKTIK, fn: function (ctx, p) {
+      var s = pengaturan(), today = env().today(), bln = /^\d{4}-\d{2}$/.test(str(p.bulan)) ? str(p.bulan) : '', dk = petaDokter(), n = hitungPasien(), items = [], u = ctx.u;
+      if (!bln) { bln = today.slice(0, 7); var a = tambahHari(bulanKe(bln + '-01', 1) + '-01', -1); while (!hariMinggu(a)) a = tambahHari(a, -1); if (a < today || !pakaiMinggu(a, s)) bln = bulanKe(bln + '-01', 1); }   // bulan yang masih punya hari Minggu
+      var akhir = tambahHari(bulanKe(bln + '-01', 1) + '-01', -1), sh = {}, pas = {};
+      shiftRentang(bln + '-01', akhir).forEach(function (o) { if (o.shift === 'MG') sh[o.tanggal] = o; });
+      if (u.r !== 'dokter') db().all('Jadwal').forEach(function (j) { if (j.tanggal >= bln + '-01' && j.tanggal <= akhir && (j.status === 'Terjadwal' || j.status === 'Hadir')) (pas[j.tanggal] = pas[j.tanggal] || []).push(j.dokter_id); });
+      for (var t = bln + '-01'; t <= akhir; t = tambahHari(t, 1)) {
+        if (!pakaiMinggu(t, s)) continue; var o = sh[t], jm = urutJam(s.minggu_jam);
+        var x = { tanggal: t, id: o ? o.id : '', dokter_id: o ? o.dokter_id : '', dokter: o ? namaDokter(dk[o.dokter_id]) : '', asal: o && o.dokter_id !== o.asal ? namaDokter(dk[o.asal]) : '', kosong: !!o && o.status === 'kosong', saya: !!o && u.r === 'dokter' && o.dokter_id === u.f, milik_saya: !!o && u.r === 'dokter' && o.asal === u.f,
+          pasien: o && (u.r !== 'dokter' || o.dokter_id === u.f) ? n(o) : 0, mulai: t + ' ' + jm[0] <= env().nowStr().slice(0, 16), lewat: t + ' ' + jm[1] <= env().nowStr().slice(0, 16) };
+        x.lain = (pas[t] || []).filter(function (d) { return !o || d !== o.dokter_id; }).length; items.push(x);
+      }
+      return { bulan: bln, jam: urutJam(s.minggu_jam).join(' - ').replace(/:/g, '.'), items: items, dokter: pilihanDokter(), peran: u.r };
+    }
+  });
+  function mingguUbah(ctx, tgl) {
+    var s = pengaturan(), jm = urutJam(s.minggu_jam), kini = env().nowStr().slice(0, 16); tgl = str(tgl);
+    if (!validTanggal(tgl) || !pakaiMinggu(tgl, s)) throw galat('VALIDATION', 'Pilih hari Minggu mulai ' + tglIndo(s.minggu_mulai) + '.');
+    if (tgl > tambahHari(env().today(), 370)) throw galat('VALIDATION', 'Paling jauh satu tahun ke depan.');
+    if (ctx.u.r === 'dokter' && tgl + ' ' + jm[0] <= kini) throw galat('VALIDATION', 'Hari Minggu ini sudah dimulai atau lewat. Minta Owner yang mengubahnya.');
+    if (ctx.u.r === 'admin' && tgl + ' ' + jm[1] <= kini) throw galat('VALIDATION', 'Hari Minggu ini sudah lewat. Hanya Owner yang bisa mengubahnya.');
+    return { tanggal: tgl, mulai: jm[0], selesai: jm[1] };
+  }
+  aksi('praktik.mingguAmbil', {
+    roles: PRAKTIK, tulis: true, fn: function (ctx, p) {
+      var m = mingguUbah(ctx, p.tanggal), d = db().get('Dokter', ctx.u.r === 'dokter' ? str(ctx.u.f) : str(p.dokter_id)), k = 'MGU-' + m.tanggal, ada = db().get('Shift_Jasa', k);
+      if (!d || d.status !== 'Aktif') throw galat('VALIDATION', 'Pilih dokter.', { dokter_id: 'Pilih dokter' });
+      if (ada) throw galat('SUDAH_DIISI', 'Minggu ' + tglIndo(m.tanggal) + ' baru saja diisi ' + namaDokter(db().get('Dokter', ada.dokter_id)) + '.');
+      if (shiftRentang(m.tanggal, m.tanggal).some(function (o) { return o.dokter_id === d.id && o.status !== 'kosong' && o.mulai < m.selesai && m.mulai < o.selesai; })) throw galat('BENTROK', namaDokter(d) + ' sudah punya shift lain di jam itu.');
+      tolakShiftDibayar(m, d.id);
+      db().insert('Shift_Jasa', [{ id: k, tanggal: m.tanggal, shift: 'MG', dokter_id: d.id, status: 'minggu', pengganti_id: '', catatan: '', dicatat_oleh: ctx.u.n, diubah: env().nowStr() }]);
+      audit(ctx, 'TAMBAH', 'Shift_Jasa', k, 'Hari Minggu ' + m.tanggal + ': ' + namaDokter(d));
+      return { tanggal: m.tanggal, dokter: namaDokter(d) };
+    }
+  });
+  aksi('praktik.mingguLepas', {
+    roles: PRAKTIK, tulis: true, fn: function (ctx, p) {
+      var m = mingguUbah(ctx, p.tanggal), k = 'MGU-' + m.tanggal, ada = db().get('Shift_Jasa', k); if (!ada) throw galat('NOT_FOUND', 'Hari Minggu ini memang belum ada dokternya.');
+      if (ctx.u.r === 'dokter' && (!ctx.u.f || ada.dokter_id !== ctx.u.f)) throw galat('FORBIDDEN', 'Hanya bisa membatalkan hari Minggu pilihan sendiri.');
+      var o = shiftRentang(m.tanggal, m.tanggal).filter(function (x) { return x.shift === 'MG'; })[0];
+      if (o) {
+        if (o.dokter_id !== o.asal) throw galat('VALIDATION', 'Hari Minggu ini sedang digantikan ' + namaDokter(db().get('Dokter', o.dokter_id)) + '. Kembalikan dulu ke jadwal di bagian Ganti dokter.');
+        var a = pasienShift(o, o.dokter_id), n = a.jadwal.length + a.resv.length;
+        if (n) throw galat('ADA_PASIEN', 'Sudah ada ' + n + ' pasien di hari Minggu ini. ' + (ctx.u.r === 'dokter' ? 'Cari pengganti dulu' : 'Ganti dokternya') + ' supaya pasiennya tetap ada yang menangani.');
+        tolakShiftDibayar(o, o.asal);
+        ['', 'MNT-'].forEach(function (x) { if (db().get('Shift_Jasa', x + o.id)) db().remove('Shift_Jasa', x + o.id); });
+      }
+      db().remove('Shift_Jasa', k); audit(ctx, 'HAPUS', 'Shift_Jasa', k, 'Hari Minggu ' + m.tanggal + ' dibatalkan: ' + namaDokter(db().get('Dokter', ada.dokter_id)));
+      return { tanggal: m.tanggal };
+    }
+  });
   function jamTagihan(t) {
     var j = str(t.jadwal_id) ? db().get('Jadwal', str(t.jadwal_id)) : null;
     if (j && str(j.tanggal) === str(t.tanggal) && str(j.jam)) return str(j.jam).slice(0, 5);
@@ -2525,7 +2832,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         gt = db().get('Dokter', str(p.pengganti_id)); if (!gt || gt.id === o.asal) throw galat('VALIDATION', 'Pilih dokter pengganti.', { pengganti_id: 'Pilih dokter pengganti' });
         tolakShiftDibayar(o, gt.id);
       }
-      var ada = db().get('Shift_Jasa', sid);
+      var ada = db().get('Shift_Jasa', sid), kePraktik = status === 'ganti' ? gt : status === 'praktik' ? asal : null, dariId = o.dokter_id, ikut = false;
+      if (kePraktik && !o.lewat && o.status !== 'kosong' && kePraktik.id !== o.dokter_id) { try { cekPengganti(o, kePraktik); ikut = true; } catch (e) { ikut = false; } }   // v2.8.0: shift yang masih berjalan → pasiennya ikut pindah, kecuali bentrok
       if (status === 'hapus') {
         if (!o.tambahan) throw galat('VALIDATION', 'Hanya shift tambahan yang bisa dihapus. Untuk shift dari jadwal, pilih "Tidak ada yang praktik".');
         db().remove('Shift_Jasa', o.tambahan); if (ada) db().remove('Shift_Jasa', sid);
@@ -2536,6 +2844,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         var row = { id: sid, tanggal: o.tanggal, shift: o.shift, dokter_id: o.asal, status: status, pengganti_id: gt ? gt.id : '', catatan: catatan, dicatat_oleh: ctx.u.n, diubah: now };
         if (ada) db().update('Shift_Jasa', sid, row); else db().insert('Shift_Jasa', [row]);
       }
+      if (ikut) pindahPasien(o, dariId, kePraktik.id);
+      if (db().get('Shift_Jasa', 'MNT-' + sid) && status !== 'praktik') db().remove('Shift_Jasa', 'MNT-' + sid);
       audit(ctx, 'UBAH', 'Shift_Jasa', sid, namaDokter(asal) + ' ' + o.tanggal + ' ' + o.label + ': ' + (gt ? 'digantikan ' + namaDokter(gt) : status === 'kosong' ? 'tidak ada yang praktik' : 'sesuai jadwal'));
       return { id: sid };
     }
@@ -2825,8 +3135,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     var s = pengaturan(), k = kontakWA(nomor) || {}, today = env().today(), st = CC.statusShift(s), sj = shiftJam(s);
     var kat = {}; db().all('Master_Kategori').forEach(function (c) { kat[c.id] = c.nama; });
     var tarif = db().all('Master_Tindakan').filter(function (t) { return t.id && aktif(t); }).slice(0, 80).map(function (t) { return '- ' + str(t.nama) + (kat[t.kategori_id] ? ' (' + kat[t.kategori_id] + ')' : '') + ': Rp ' + rupiah(t.tarif); }).join('\n');
+    var mgBaru = mingguBaru();
     var dokter = db().all('Dokter').filter(function (d) { return str(d.status) !== 'Nonaktif'; }).map(function (d) {
-      var jp = json(d.jadwal_praktik, {}), hari = HARI.map(function (h, i) { return jp[h] ? NAMA_HARI[i] + ' ' + teksPraktik(jp[h], sj) : ''; }).filter(String);
+      var jp = json(d.jadwal_praktik, {}), hari = HARI.map(function (h, i) { return jp[h] && !(h === 'min' && mgBaru) ? NAMA_HARI[i] + ' ' + teksPraktik(jp[h], sj) : ''; }).filter(String);
       return '- ' + namaDokter(d) + (str(d.spesialisasi) ? ' (' + str(d.spesialisasi) + ')' : '') + (hari.length ? ': ' + hari.join(', ') : '');
     }).join('\n');
     var draf = json(k.draf, {}) || {};
@@ -2847,7 +3158,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       'DATA KLINIK (satu-satunya sumber fakta):\n' +
       'Alamat: ' + (s.alamat || '(belum diisi)') + '\nTitik Google Maps: ' + (tautanMaps(s.maps_url) || '(belum diisi)') + '\nTelepon: ' + (s.telepon || '-') + '\nJam operasional: ' + (s.jam_operasional || '-') + '\n' +
       'Jam kerja staf: Shift 1 ' + sj.S1 + ', Shift 2 ' + sj.S2 + ', hari ' + (hariKerjaWA(s).map(function (h) { return NAMA_HARI[h]; }).join(', ') || '-') + '.\n' + (teksBatasResv(s) ? 'Jam mulai kunjungan paling akhir untuk reservasi: ' + teksBatasResv(s) + '.\n' : '') +
-      'Poli: ' + (s.poli || '-') + '\nDokter & jadwal praktik:\n' + (dokter || '-') + '\nDaftar tarif (perkiraan):\n' + (tarif || '-') + '\n\n' +
+      'Poli: ' + (s.poli || '-') + '\nDokter & jadwal praktik:\n' + (dokter || '-') + '\n' + teksKhususAI(today) + 'Daftar tarif (perkiraan):\n' + (tarif || '-') + '\n\n' +
       'ATURAN:\n' +
       '1. ' + CC.GAYA[waGaya(s)] + ' Maks. 5 kalimat. Boleh *tebal* (satu bintang di kiri-kanan kata).\n' +
       '1a. Jawab langsung isi PESAN TERBARU PASIEN sesuai konteks percakapan. Riwayat hanya sebagai konteks. Jangan mengulang kalimat yang sudah pernah dikirim; bila pasien bertanya hal lain (mis. alamat), jawab hal itu saja.\n' +
@@ -3097,17 +3408,19 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   function jamTeks(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
   /* Slot satu hari: [{ jam, buka }]. Jam yang sudah terisi = Penuh; jam kosong yang tidak muat untuk durasinya tidak ditampilkan. */
   /* v2.3.0: jam mulai paling akhir per shift untuk reservasi online. Batas antarshift = jam mulai Shift 2. Kosong = tanpa batas. */
-  function batasResv(sj) {
-    var s = pengaturan(), a = validJam(str(s.resv_batas_1)) ? menit(str(s.resv_batas_1)) : 1e9, b = validJam(str(s.resv_batas_2)) ? menit(str(s.resv_batas_2)) : 1e9;
+  function batasResv(sj, tgl) {
+    var s = pengaturan();
+    if (tgl && pakaiMinggu(tgl, s)) { var bm = validJam(str(s.minggu_batas)) ? menit(str(s.minggu_batas)) : 1e9, fm = function (m) { return m <= bm; }; fm.pisah = 0; return fm; }   // hari Minggu punya batas sendiri
+    var a = validJam(str(s.resv_batas_1)) ? menit(str(s.resv_batas_1)) : 1e9, b = validJam(str(s.resv_batas_2)) ? menit(str(s.resv_batas_2)) : 1e9;
     var m1 = menit(sj.S1.split('-')[0]), m2 = menit(sj.S2.split('-')[0]), pisah = m2 > m1 ? m2 : 0;
     var f = function (m) { return m <= (m < pisah ? a : b); }; f.pisah = a < pisah ? pisah : 0; return f;
   }
-  function teksBatasResv(s) { return [['Shift 1', s.resv_batas_1], ['Shift 2', s.resv_batas_2]].filter(function (x) { return validJam(str(x[1])); }).map(function (x) { return x[0] + ' pukul ' + x[1]; }).join(', '); }
-  function slotHari(dok, tgl, durasi, terisi, sj, jeda) {
-    var jp = json(dok.jadwal_praktik, {}), hari = HARI[new Date(tgl + 'T00:00:00Z').getUTCDay()], now = env().nowStr();
+  function teksBatasResv(s) { return [['Shift 1', s.resv_batas_1], ['Shift 2', s.resv_batas_2], ['hari Minggu', mingguBaru() ? s.minggu_batas : '']].filter(function (x) { return validJam(str(x[1])); }).map(function (x) { return x[0] + ' pukul ' + x[1]; }).join(', '); }
+  function slotHari(dok, tgl, durasi, terisi, sj, jeda, khusus) {
+    var now = env().nowStr();
     var batas = tgl === now.slice(0, 10) ? menit(now.slice(11, 16)) + jeda : tgl < now.slice(0, 10) ? 1e9 : -1;
-    var langkah = Math.min(durasi, num(dok.durasi_slot) || DURASI_BAWAAN), out = [], boleh = batasResv(sj);
-    rentangPraktik(jamPraktik(jp[hari], sj)).reduce(function (a, r) {                          // jam Shift 2 selalu mulai tepat di awal shift, berapa pun durasinya
+    var langkah = Math.min(durasi, num(dok.durasi_slot) || DURASI_BAWAAN), out = [], boleh = batasResv(sj, tgl);
+    rentangPraktik(jamPraktikTgl(dok, tgl, khusus, sj)).reduce(function (a, r) {                          // jam Shift 2 selalu mulai tepat di awal shift, berapa pun durasinya
       return r[0] < boleh.pisah && r[1] > boleh.pisah ? a.concat([[r[0], r[1], boleh.pisah], [boleh.pisah, r[1]]]) : a.concat([r]);
     }, []).forEach(function (r) {
       for (var m = r[0]; m + durasi <= r[1] && (!r[2] || m < r[2]); m += langkah) {
@@ -3135,14 +3448,17 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
   aksi('resv.opsi', {
     publik: true, fn: function () {
-      var k = klinikPublik(pengaturan()), sj = shiftJam(), boleh = batasResv(sj);
+      var k = klinikPublik(pengaturan()), sj = shiftJam(), boleh = batasResv(sj), dari = env().today(), sampai = tambahHari(dari, RESV.HARI_MAKS - 1), kh = jadwalKhusus(dari, sampai), mgBaru = mingguBaru();
       return {
         klinik: pilih(k, ['nama', 'tagline', 'logo', 'alamat', 'maps', 'telepon', 'jam']), hari_ini: env().today(), hari_maks: RESV.HARI_MAKS,
         jenis: jenisResv(), tanya: templateJenis('tanya_klinik'),
         kategori: [],                                                                        // v2.3.0: pilihan perawatan tertentu dihapus; dikirim kosong agar halaman v2.2.0 yang masih terbuka tidak galat
         dokter: db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; }).map(function (d) {
           var jp = json(d.jadwal_praktik, {});
-          return { id: d.id, nama: namaDokter(d), spesialisasi: str(d.spesialisasi), foto: str(d.foto), hari: HARI.map(function (h) {
+          return { id: d.id, nama: namaDokter(d), spesialisasi: str(d.spesialisasi), foto: str(d.foto),
+            khusus: Object.keys(kh).sort().filter(function (t) { return kh[t].some(function (o) { return o.dokter_id === d.id && o.status !== 'kosong' && (o.shift === 'MG' || o.status !== 'praktik'); }); }).slice(0, 8),   // v2.8.0: tanggal di luar jadwal mingguannya (Minggu, menggantikan)
+            hari: HARI.map(function (h) {
+            if (h === 'min' && mgBaru) return 0;
             return rentangPraktik(jamPraktik(jp[h], sj)).some(function (r) { for (var m = r[0]; m < r[1]; m += 15) if (boleh(m)) return true; return false; }) ? 1 : 0;
           }) };
         })
@@ -3153,8 +3469,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   aksi('resv.slot', {
     publik: true, fn: function (ctx, p) {
       var dok = dokterResv(p.dokter_id), t = tindakanResv(p.tindakan_id), durasi = durasiSlot(dok, t && t.id, ''), sj = shiftJam();
-      var dari = env().today(), sampai = tambahHari(dari, RESV.HARI_MAKS - 1), isi = terisiDokter(dok.id, dari, sampai), hari = [];
-      for (var i = 0; i < RESV.HARI_MAKS; i++) { var tgl = tambahHari(dari, i); hari.push({ tgl: tgl, slot: slotHari(dok, tgl, durasi, isi[tgl] || [], sj, RESV.JEDA_TAMPIL) }); }
+      var dari = env().today(), sampai = tambahHari(dari, RESV.HARI_MAKS - 1), isi = terisiDokter(dok.id, dari, sampai), hari = [], kh = jadwalKhusus(dari, sampai), dMap = petaDokter();
+      for (var i = 0; i < RESV.HARI_MAKS; i++) { var tgl = tambahHari(dari, i); var x = { tgl: tgl, slot: slotHari(dok, tgl, durasi, isi[tgl] || [], sj, RESV.JEDA_TAMPIL, kh) }, ket = ketPraktik(dok, tgl, kh, dMap); if (ket) x.ket = ket; hari.push(x); }
       return { dokter_id: dok.id, durasi: durasi, hari: hari };
     }
   });
@@ -3230,7 +3546,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       if (punya.filter(function (r) { return r.status === STATUS_RESV && r.tanggal >= today; }).length >= RESV.AKTIF_PER_NOMOR) throw galat('BATAS', 'Sudah ada ' + RESV.AKTIF_PER_NOMOR + ' reservasi Anda yang menunggu konfirmasi. Tunggu kabar dari klinik dulu ya.');
       if (punya.filter(function (r) { return str(r.waktu).slice(0, 10) === today; }).length >= RESV.PER_NOMOR_HARI) throw galat('BATAS', 'Batas reservasi hari ini untuk nomor ini sudah tercapai. Silakan hubungi klinik lewat WhatsApp.');
       var jamIni = now.slice(0, 13); if (semua.filter(function (r) { return str(r.jam) && str(r.waktu).slice(0, 13) === jamIni; }).length >= RESV.PER_JAM) throw galat('BATAS', 'Reservasi sedang sangat ramai. Silakan coba sebentar lagi atau hubungi klinik lewat WhatsApp.');
-      var slot = slotHari(dok, tgl, durasi, terisiDokter(dok.id, tgl, tgl)[tgl] || [], shiftJam(), RESV.JEDA_KIRIM).filter(function (x) { return x.jam === jam; })[0];
+      var slot = slotHari(dok, tgl, durasi, terisiDokter(dok.id, tgl, tgl)[tgl] || [], shiftJam(), RESV.JEDA_KIRIM, jadwalKhusus(tgl, tgl)).filter(function (x) { return x.jam === jam; })[0];
       if (!slot || !slot.buka) throw galat('SLOT_PENUH', 'Maaf, jam ' + jam + ' baru saja terisi. Silakan pilih jam lain. Data Anda tidak perlu diisi ulang.', { jam: 'Pilih jam lain' });
       var row = { id: id('RSV'), waktu: now, nomor: nomor, nama: nama, kontak: wa, tanggal: tgl, keluhan: keluhan, status: STATUS_RESV, pasien_id: pas ? pas.id : '', jadwal_id: '', catatan: '', diproses_oleh: '', diubah: now,
         sumber: 'Online', jam: jam, durasi: durasi, dokter_id: dok.id, tindakan_id: t ? t.id : '', jenis: jenis, tipe_pasien: lama ? 'Lama' : 'Baru', tgl_lahir: id0.tgl, jk: lama ? '' : d.jk, alamat: lama ? '' : alamat, alergi: lama ? '' : alergi, nik: lama ? '' : nik, kunci: kunci, diberitahu: '' };
@@ -3550,7 +3866,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     { j: 'Jadwal & antrean', k: 'jadwal antrean status terjadwal hadir tindakan kasir selesai batal pindah board kanban kalender list jadwal ulang bentrok',
       t: 'Menu Jadwal punya tampilan Board (kolom status), List, dan Kalender per dokter. Alur status: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai (atau Batal, khusus Owner/Admin). Alur ini wajib berurutan, tidak bisa dilompati atau mundur. Pindah status: tombol di kartu, menu titik tiga, seret kartu (komputer), atau geser kartu ke kanan (HP). Pasien Hadir dan Mulai Tindakan bisa ditekan Owner, Admin, Dokter, dan Perawat. Saat Sedang Tindakan, dokter menekan Isi Rekam Medis; begitu disimpan, pasien otomatis ke Menunggu Kasir, termasuk tindakan tanpa biaya. Rekam medis yang disimpan saat masih Terjadwal atau Hadir tidak memindahkan status. Selesai hanya oleh Owner/Admin: lewat pembayaran (lunas atau DP) atau tombol Selesai. Batal hanya dari Terjadwal atau Hadir. Jenis kunjungan bisa dipilih atau diketik sendiri. Status Selesai TERKUNCI: tidak bisa dipindah ke status lain atau dijadwal ulang; untuk kunjungan berikutnya tekan "Buat Jadwal Baru". Antrean hari ini diurutkan: Terjadwal paling atas, Selesai paling bawah. Sistem menolak jadwal bentrok (dokter sama di jam beririsan; panjang kunjungan mengikuti durasi dokter di Tim Klinik, atau durasi khusus tindakan di Master Data) dan jadwal di tanggal lampau.' },
     { j: 'Shift & jadwal dokter', k: 'shift jam operasional praktik dokter jadwal praktik shift 1 shift 2 jam kerja',
-      t: 'Klinik memakai 2 shift. Owner mengatur jam mulai & selesai Shift 1 dan Shift 2 di Profil Klinik → tab Pengaturan. Di Tim Klinik → Ubah dokter → Jadwal praktik: aktifkan hari praktik lalu pilih Shift 1, Shift 2, Shift 1 + 2, atau Jam lain (isi manual). Hari yang memakai shift otomatis mengikuti jam shift terbaru bila jam shift diubah. Dokter boleh mengubah jadwal praktiknya sendiri.' },
+      t: 'Klinik memakai 2 shift. Owner mengatur jam mulai & selesai Shift 1 dan Shift 2 di Profil Klinik → tab Pengaturan. Di Tim Klinik → Ubah dokter → Jadwal praktik: aktifkan hari praktik lalu pilih Shift 1, Shift 2, Shift 1 + 2, atau Jam lain (isi manual). Hari yang memakai shift otomatis mengikuti jam shift terbaru bila jam shift diubah. Dokter boleh mengubah jadwal praktiknya sendiri. Dokter berhalangan di satu tanggal: Jadwal → tab Dokter Praktik → Ganti dokter. Dokter bisa mencari pengganti sendiri (berlaku setelah penggantinya menekan Saya bisa), Admin/Owner langsung berlaku. Hari Minggu 1 shift 09.00-14.00, dokter memilih sendiri di tab Dokter Praktik → Hari Minggu, satu dokter per Minggu; Minggu tanpa dokter tidak bisa dipilih pasien.' },
     { j: 'Pasien & rekam medis', k: 'pasien rekam medis rm odontogram diagnosa objektif keluhan riwayat lama scan alergi no rm',
       t: 'Daftar pasien baru di menu Pasien (Owner/Admin/Dokter). No. RM dibuat otomatis; pasien lama bisa punya No. RM lama. Rekam medis baru (dokter): Keluhan, Odontogram FDI, Objektif, Diagnosa, tindakan dengan biaya bawaan master tarif (boleh disesuaikan per kunjungan) → otomatis jadi tagihan Kasir dan memotong stok bahan. Di formulir yang sama dokter bisa menulis Resep obat pasca tindakan (nama obat, jumlah, aturan pakai); obat dari stok klinik memotong stok dan masuk tagihan, obat "tebus di luar" hanya tercetak di resep. Riwayat Lama untuk menyalin catatan/scan kartu lama. Tombol "Isi dengan AI" mengisi formulir dari catatan/dikte/foto bila penyedia AI aktif; selalu periksa sebelum Simpan.' },
     { j: 'Kasir, kwitansi, DP & pelunasan', k: 'kasir tagihan bayar pembayaran kwitansi diskon dp uang muka pelunasan lunas metode bayar transfer qris bank cetak print pdf struk cicilan',
@@ -3583,8 +3899,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       'Total pasien terdaftar: ' + db().all('Pasien').length + '.'
     ];
     var dok = db().all('Dokter').filter(function (d) { return d.status === 'Aktif'; });
-    var hari = HARI[new Date(today + 'T00:00:00Z').getUTCDay()];
-    baris.push('Dokter praktik hari ini: ' + (dok.filter(function (d) { return json(d.jadwal_praktik, {})[hari]; }).map(function (d) { return namaDokter(d) + ' ' + teksPraktik(json(d.jadwal_praktik, {})[hari], sj); }).join('; ') || 'tidak ada') + '.');
+    var khAI = jadwalKhusus(today, today), dMapAI = petaDokter();
+    baris.push('Dokter praktik hari ini: ' + (dok.map(function (d) { var t = teksPraktikTgl(d, today, khAI, sj, dMapAI); return t ? namaDokter(d) + ' ' + t : ''; }).filter(Boolean).join('; ') || 'tidak ada') + '.');
+    baris.push(teksKhususAI(today).trim());
     var k = keuDashboard(u, today, tambahHari(today, -1));
     if (k) baris.push('Keuangan: pemasukan hari ini Rp' + k.pemasukan_hari_ini.toLocaleString('id-ID') + ', tagihan belum lunas ' + k.menunggu_kasir + ', menunggu pelunasan ' + k.pelunasan_jumlah + ' (Rp' + k.pelunasan_nominal.toLocaleString('id-ID') + ').' +
       (k.stok_kritis ? ' Stok perlu perhatian: ' + (k.stok_kritis.map(function (b) { return b.nama + ' (' + b.ket + ')'; }).join(', ') || 'tidak ada') + '.' : ''));

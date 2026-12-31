@@ -30,7 +30,7 @@
             if (M.hashData(b) !== M.hashData(bootLama)) { self.terapkanBoot(b); self.gambarMenu(); }
           }).catch(function () { });
         } else {
-          $('#app').innerHTML = '<div class="login-wrap"><div class="brand-besar"><div class="logo-kotak">' + ik('tooth', 'b') + '</div><div class="muted">Memuat…</div></div></div>';
+          $('#app').innerHTML = '<div class="login-wrap"><div class="brand-besar"><div class="logo-kotak">' + '<img src="' + esc(W.logoKlinik()) + '" alt="" referrerpolicy="no-referrer">' + '</div><div class="muted">Memuat…</div></div></div>';
           API.hangatkan('boot');
           API.panggil('auth.boot', {}).then(function (b) { self.terapkanBoot(b); self.gambar(); Router.tampilkan(); self.cekWajibGanti(); })
             .catch(function (er) { if (er.code !== 'AUTH_REQUIRED') self.keLogin(er.message); });
@@ -45,7 +45,7 @@
       D.title = 'Masuk · ' + nama;
       if (k.warna) this.terapkanAksen(k.warna);
       $('#app').innerHTML = '<div class="login-wrap"><form class="login" id="fLogin" novalidate>' +
-        '<div class="brand-besar"><div class="logo-kotak">' + (k.logo ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : ik('tooth', 'b')) + '</div>' +
+        '<div class="brand-besar"><div class="logo-kotak">' + '<img src="' + esc(W.logoKlinik(k)) + '" alt="" referrerpolicy="no-referrer">' + '</div>' +
         '<div><h1 class="h1" style="font-size:24px">' + esc(nama) + '</h1><div class="muted">' + esc(k.tagline || 'Senyum sehat, perawatan tenang') + '</div></div></div>' +
         (pesan ? '<div class="banner kuning">' + ik('info') + '<span>' + esc(pesan) + '</span></div>' : '') +
         '<div class="field"><label for="lgU">Username</label><input class="in" id="lgU" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="mis. drg.andi" required></div>' +
@@ -218,7 +218,7 @@
     pokok: function (id) { var k = this.keluarga(id); return k.length > 1 ? k.filter(function (m) { return !m.induk; })[0].id : id; },
     tabInduk: function (id) {
       var k = this.keluarga(id), LBL = { wa: 'Pengingat & Template', laporan: 'Laporan' }; if (k.length < 2) return '';
-      return '<nav class="tab-induk" aria-label="Bagian halaman">' + k.map(function (m) { return '<a href="#/' + m.id + '" data-id="' + m.id + '" class="' + (m.id === id ? 'aktif' : '') + '">' + ik(m.ikon, 'k') + esc(LBL[m.id] || m.label) + (m.id === 'inbox' && W.InboxWA && InboxWA._n ? '<span class="jml-ib">' + InboxWA._n + '</span>' : '') + '</a>'; }).join('') + '</nav>';
+      return '<nav class="tab-induk" aria-label="Bagian halaman">' + k.map(function (m) { return '<a href="#/' + m.id + '" data-id="' + m.id + '" class="' + (m.id === id ? 'aktif' : '') + '">' + ik(m.ikon, 'k') + esc(LBL[m.id] || m.label) + (m.id === 'inbox' && W.InboxWA && InboxWA._n ? '<span class="jml-ib">' + InboxWA._n + '</span>' : m.id === 'praktik' && Sesi.boot.badge && Sesi.boot.badge.praktik ? '<span class="jml-ib">' + Sesi.boot.badge.praktik + '</span>' : '') + '</a>'; }).join('') + '</nav>';
     },
     badgeKasir: function (n) {
       if (Sesi.boot) { Sesi.boot.badge = Sesi.boot.badge || {}; Sesi.boot.badge.kasir = n; }
@@ -230,7 +230,7 @@
     },
     gambarMenu: function () {
       var b = Sesi.boot, me = b.me, k = b.klinik, self = this;
-      var logo = '<span class="logo-kotak k">' + (k.logo ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : esc(F.inisial(k.nama))) + '</span>';
+      var logo = '<span class="logo-kotak k">' + '<img src="' + esc(W.logoKlinik(k)) + '" alt="" referrerpolicy="no-referrer">' + '</span>';
       var item = function (m) {
         var jml = m.id === 'jadwal' && b.badge && b.badge.jadwal ? '<span class="jml">' + b.badge.jadwal + '</span>' : m.id === 'kasir' ? jmlKasir(b) : m.id === 'reservasi' ? jmlResv(b) : '';
         return '<a class="nav-a" href="#/' + m.id + '" data-id="' + m.id + '" data-label="' + esc(m.label) + '">' + ik(m.ikon) + '<span class="sb-teks">' + esc(m.label) + '</span>' + (m.fase ? '<span class="fase">' + LBL_FASE[m.fase] + '</span>' : jml) + '</a>';
@@ -282,7 +282,7 @@
       $('#btnLainnya').onclick = function () { self.lainnya(); };
       $('#btnCariM').onclick = function () {
         var p = $('#cariPil'); var buka = !p.classList.contains('cari-m');
-        p.classList.toggle('cari-m', buka); p.style.display = buka ? 'flex' : ''; if (buka) $('#cariG').focus();
+        p.classList.toggle('cari-m', buka); p.style.display = buka ? 'flex' : ''; if (buka) $('#cariG').focus(); else { $('#cariG').value = ''; $('#cariHasil').classList.add('hidden'); }
       };
       this.pasangCari();
       $('#fab').onclick = function () { if (self._fab) self._fab.aksi(); };
@@ -372,12 +372,13 @@
     notifikasi: function () {
       var b = Sesi.boot;
       var adaInbox = b.menu.some(function (m) { return m.id === 'inbox'; });
-      Promise.all([Q('jadwal.list', { tgl: F.hariIni() }), adaInbox ? Q('inbox.notif', {}, { ttl: 0 }) : { reservasi: 0 }]).then(function (h) {
+      Promise.all([Q('jadwal.list', { tgl: F.hariIni() }), adaInbox ? Q('inbox.notif', {}, { ttl: 0 }) : { reservasi: 0 }, b.menu.some(function (m) { return m.id === 'praktik'; }) ? Q('praktik.notif', {}, { ttl: 0 }).catch(function () { return {}; }) : {}]).then(function (h) {
         var r = h[0], resv = h[1].reservasi;
         var belum = r.items.filter(function (j) { return j.status === 'Terjadwal'; }), kini = F.jamKini();
         var telat = belum.filter(function (j) { return j.jam < kini; });
         var kasir = r.items.filter(function (j) { return j.status === 'Menunggu Kasir'; });
-        var baris = [];
+        var baris = [], mg = h[2].menunggu;
+        if (mg) baris.push(['stethoscope', b.me.peran === 'dokter' ? mg + ' dokter minta kamu menggantikan' : mg + ' permintaan ganti dokter belum dijawab', '#/praktik?b=ganti']);   // v2.8.0
         if (resv) baris.push(['calendar-clock', resv + ' reservasi menunggu konfirmasi', '#/reservasi']);   // v2.2.0
         if (telat.length) baris.push(['triangle-alert', telat.length + ' pasien terlambat dari jam janji', '#/jadwal']);
         if (belum.length) baris.push(['calendar', belum.length + ' pasien belum hadir hari ini', '#/jadwal']);

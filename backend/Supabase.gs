@@ -17,6 +17,7 @@
 var SB_VERSI_SQL = 1;
 var SB_TABEL_HANGAT = ['Pengguna', 'Pengaturan', 'Dokter', 'Pegawai', 'Pasien', 'Jadwal', 'Rekam_Medis', 'Master_Kategori', 'Master_Tindakan', 'Metode_Bayar', 'Master_Lain', 'Preferensi_Pengguna',
   'Tagihan', 'Pembayaran', 'Rencana_Perawatan', 'Cicilan', 'Inventaris', 'Resep', 'Mutasi_Stok', 'Pengeluaran', 'Pemasukan_Lain', 'Gaji_Bayar', 'Pengaturan_AI', 'Log_WA', 'Template_WA', 'Kontak_WA', 'Percakapan_WA', 'Reservasi_WA'];
+var _SB_SKEMA_COBA = false;
 function modeSupabase_() { return prop_('DB_MODE') === 'supabase'; }
 
 /* ---------------- Panggilan ke Supabase (hanya RPC mdcms_*) ---------------- */
@@ -78,13 +79,17 @@ function sbMuat_(t) {
   Object.keys(kunci).forEach(function (k) { if (ada[k] == null) minta.push(kunci[k]); });
   try {
     var h = sbRpc_('mdcms_baca', { p_tabel: minta }, { ulang: true });
+    if (!h[t] && CC.SKEMA[t] && !_SB_SKEMA_COBA) {                                       // v2.8.0: tabel baru belum ada → dibuat sendiri, lalu dibaca lagi
+      _SB_SKEMA_COBA = true; sbSkema_();
+      var h2 = sbRpc_('mdcms_baca', { p_tabel: [t] }, { ulang: true }); if (h2[t]) h[t] = h2[t];
+    }
     minta.forEach(function (n) {
       if (!h[n]) return;
       var d = { head: h[n].kolom, rows: sbKeRows_(h[n]) };
       if (!_DB[n]) _DB[n] = { head: d.head, rows: d.rows, n0: d.rows.length, idx: null };
       CacheX.put('t_' + n + '_' + versi_('tab_' + n), d, 3600);
     });
-    if (!_DB[t]) throw galat_('DB_SQL', 'Tabel ' + t + ' belum ada di Supabase. Tekan Periksa sambungan di Integrasi → Database.');
+    if (!_DB[t]) throw galat_('DB_SQL', 'Tabel ' + t + ' belum ada di Supabase. Di editor Apps Script, pilih fungsi sinkronSkema lalu tekan Run.');
     return _DB[t];
   } catch (e) {
     if (e.code !== 'DB_JEDA') throw e;

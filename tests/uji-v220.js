@@ -6,6 +6,7 @@ const cek = (n, b, d) => { if (b) { lulus++; console.log('  ✓ ' + n); } else {
 const ok = (r, n) => { cek(n, r && r.ok, r && r.error); return r && r.data; };
 let sandi = ''; const S = buatSimulator({ diam: true, log: s => { const m = /Sandi\s+: (\S+)\s+\(wajib/.exec(s); if (m) sandi = m[1]; } });
 S.jalankan('setupAppEnvironment');
+S.sheets.Pengaturan.data.push(['minggu_mulai', '2099-01-01']); S.jalankan('bersihkanCache');   // v2.8.0: uji ini memakai jadwal mingguan tiap hari; aturan hari Minggu diuji di uji-v280.js
 const T = S.post('auth.login', { username: 'owner', password: sandi }).data.token;
 const tgl = n => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10), B = tgl(1), HARI = ['min', 'sen', 'sel', 'rab', 'kam', 'jum', 'sab'];
 const kol = (t, k) => S.sheets[t].data[0].indexOf(k), sel = (t, id, k) => S.sheets[t].data.find(x => x[0] === id)[kol(t, k)];

@@ -13,6 +13,7 @@ const http = (u, o) => {
 };
 let sandi = ''; const S = buatSimulator({ diam: true, fetch: http, log: s => { const m = /Sandi\s+: (\S+)\s+\(wajib/.exec(s); if (m) sandi = m[1]; } });
 S.jalankan('setupAppEnvironment');
+S.sheets.Pengaturan.data.push(['minggu_mulai', '2099-01-01']); S.jalankan('bersihkanCache');   // v2.8.0: uji ini memakai jadwal mingguan tiap hari; aturan hari Minggu diuji di uji-v280.js
 const T = S.post('auth.login', { username: 'owner', password: sandi }).data.token;
 const P = (a, p, t) => S.post(a, p || {}, t || T);
 const wajib = (r, n) => { if (!r.ok) throw new Error(n + ': ' + JSON.stringify(r.error)); return r.data; };
@@ -41,7 +42,7 @@ function semuaPoin(nama) {
 
   // ---- Poin 7: semua pesan punya template
   const jenisAda = P('wa.data', {}, TA).data.template;
-  cek('7. ada 22 template, semuanya punya isi, isian, dan teks bawaan', jenisAda.length === 22 && jenisAda.every(t => t.isi && t.bawaan && t.isian.length && t.ket && t.label), jenisAda.map(t => t.jenis));
+  cek('7. ada 24 template, semuanya punya isi, isian, dan teks bawaan', jenisAda.length === 24 && jenisAda.every(t => t.isi && t.bawaan && t.isian.length && t.ket && t.label), jenisAda.map(t => t.jenis));
   cek('7. daftar yang sama di Integrasi', JSON.stringify(P('integrasi.status').data.wa.template) === JSON.stringify(jenisAda));
   cek('7. semua isian di teks bawaan dikenal template itu', jenisAda.every(t => (t.bawaan.match(/\{\w+\}/g) || []).every(v => t.isian.includes(v))), jenisAda.filter(t => (t.bawaan.match(/\{\w+\}/g) || []).some(v => !t.isian.includes(v))).map(t => t.jenis));
   cek('7. inti pesan tidak bisa terhapus', simpanTpl('rekening', 'Halo {nama}, silakan transfer ya').error.code === 'VALIDATION' && simpanTpl('qris', 'Halo {nama}, bayar ya').error.fields.isi.includes('{link_qris}'));
@@ -156,7 +157,7 @@ else {
   const q = pg.psql(P('db.sql').data.sql); if (!q.ok) throw new Error(q.err); wajib(P('db.uji'), 'uji');
   pindah('supabase');
   pg.psql('alter table "Jadwal" drop column status_oleh; alter table "Log_WA" drop column lampiran;'); S.props.SKEMA_VERSI = '2.5.0'; S.jalankan('bersihkanCache'); P('dash.data');   // keadaan database v2.5.0
-  cek('naik versi saat memakai Supabase: kolom baru dibuat sendiri, tanpa SQL ulang', S.props.SKEMA_VERSI === '2.7.0' && pg.psql('select count(*) from information_schema.columns where column_name in (\'status_oleh\',\'lampiran\') and table_name in (\'Jadwal\',\'Log_WA\');').out === '2');
+  cek('naik versi saat memakai Supabase: kolom baru dibuat sendiri, tanpa SQL ulang', S.props.SKEMA_VERSI === '2.8.0' && pg.psql('select count(*) from information_schema.columns where column_name in (\'status_oleh\',\'lampiran\') and table_name in (\'Jadwal\',\'Log_WA\');').out === '2');
   semuaPoin('Mode Supabase');
   pindah('sheets'); semuaPoin('Mode Spreadsheet setelah kembali');
 }

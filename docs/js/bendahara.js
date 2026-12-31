@@ -160,7 +160,7 @@
 
   /* ---------- PDF rincian jasa (A4) ---------- */
   function pdfJasa(o, per, kl, status) {
-    var P = W.PdfMille; return P.logo((kl || {}).logo).then(function (logo) {
+    var P = W.PdfMille; return P.logo(W.logoKlinik(kl)).then(function (logo) {
       var w = 595.28, L = 36, R = w - 36, abu = '#5a6670', warna = P.warna((kl || {}).warna), y = 36, p = new P.Kanvas(w, 841.89), x = L, ka = { rata: 'kanan', uk: 9 };
       if (logo) { var s = Math.min(44 / logo.w, 44 / logo.h); p.jpeg(L, y, logo.w * s, logo.h * s, logo); x = L + 54; }
       p.teks(x, y + 16, (kl || {}).nama || 'Klinik Gigi', { tebal: 1, uk: 15, warna: warna }); p.teks(x, y + 31, P.bungkus([(kl || {}).alamat, (kl || {}).telepon].filter(Boolean).join(' · '), 8.5, 'F1', R - x)[0], { uk: 8.5, warna: abu });

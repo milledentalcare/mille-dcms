@@ -182,6 +182,8 @@
     simpanSesi: debounce(function () { try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('berkas.') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid, JSON.stringify(o)); } catch (e) { } }, 1200),
     pulihkanSesi: function () { try { var o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid) || '{}'); Object.keys(o).forEach(function (k) { o[k].basi = true; Data.c[k] = o[k]; }); } catch (e) { } }
   };
+  /* v2.8.0: logo klinik. Unggahan di Profil Klinik (mulai v2.8.0) didahulukan, selain itu logo bawaan aplikasi. */
+  W.logoKlinik = function (k) { return (k && k.logo) || new URL('./icons/mille-192.png', document.baseURI).href; };
   function Q(a, p, o) { return Data.ambil(a, p, o); }
   function T(a, p, o) { return API.panggil(a, p, o); }
 
