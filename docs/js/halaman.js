@@ -479,7 +479,7 @@
     return '<article class="gw-item ' + (lama ? 'lama' : '') + '"><div class="baris antara wrap"><div class="baris wrap"><b class="num">' + esc(F.tgl(x.tgl_tindakan)) + '</b>' + (lama ? '<span class="badge lama">Riwayat Lama</span>' : '<span class="badge biru">Baru</span>') + '</div>' +
       (x.bisa_ubah ? '<button class="ib kecil" data-ubah-rm="' + esc(x.id) + '" aria-label="Ubah catatan">' + ik('pencil', 'k') + '</button>' : '') + '</div>' +
       '<div class="baris kecil muted" style="margin-top:6px">' + (x.dokter ? M.avatar(x.dokter_foto, x.dokter, 'k') + '<span>' + esc(x.dokter) + '</span>' : '<span>Dokter tidak tercatat</span>') + '</div>' +
-      '<dl>' + dl('Keluhan', esc(x.keluhan)) + dl('Objektif', esc(x.objektif)) + dl('Diagnosa', esc(x.diagnosa)) + dl('Tindakan', esc(x.tindakan)) + (x.rincian_tindakan && x.rincian_tindakan.length ? dl('Biaya', x.rincian_tindakan.map(function (r) { return esc(r.nama) + ' <span class="num">' + esc(F.rp(r.harga * (r.qty || 1))) + '</span>'; }).join('<br>')) : '') + dl('Gigi', x.gigi ? '<span class="mono">' + esc(x.gigi.split(',').join(', ')) + '</span>' : '') + dl('Catatan', esc(x.catatan)) + (lama ? dl('Sumber', esc(x.sumber)) : '') + '</dl>' + (x.resep ? kotakResep(x.resep) : '') +
+      '<dl>' + dl('Keluhan', esc(x.keluhan)) + dl('Objektif', esc(x.objektif)) + dl('Diagnosa', esc(x.diagnosa)) + dl('Tindakan', esc(x.tindakan)) + (x.rincian_tindakan && x.rincian_tindakan.length ? dl('Biaya', x.rincian_tindakan.map(function (r) { return esc(r.nama) + (r.qty > 1 ? ' × ' + r.qty : '') + ' <span class="num">' + esc(F.rp(r.harga * (r.qty || 1))) + '</span>'; }).join('<br>')) : '') + dl('Gigi', x.gigi ? '<span class="mono">' + esc(x.gigi.split(',').join(', ')) + '</span>' : '') + dl('Catatan', esc(x.catatan)) + (lama ? dl('Sumber', esc(x.sumber)) : '') + '</dl>' + (x.resep ? kotakResep(x.resep) : '') +
       (x.lampiran && x.lampiran.length ? '<div class="lampiran">' + x.lampiran.map(function (l) { return '<button data-berkas="' + esc(l.id) + '" data-nama="' + esc(l.nama) + '">' + ik(/pdf/.test(l.mime) ? 'file-text' : 'image', 'k') + esc(l.nama) + '</button>'; }).join('') + '</div>' : '') +
       '<div class="muted kecil" style="margin-top:8px">Diinput ' + esc(x.diinput_oleh) + ' · ' + esc(String(x.tgl_input).slice(0, 16)) + '</div></article>';
   }
@@ -537,11 +537,12 @@
       });
       g();
     },
-    /* Multi-pilih tindakan dari master tarif + harga yang bisa disesuaikan dokter */
-    tindakan: function (wadah, kode, rincianAwal) {
-      var pilih = {}, urut = [], harga = {}, tMap = {};
+    /* Multi-pilih tindakan dari master tarif + jumlah + harga yang bisa disesuaikan. v2.7.0: jumlah gigi/kali, dan biaya lab (opsi.lab, hanya di rekam medis) */
+    tindakan: function (wadah, kode, rincianAwal, opsi) {
+      opsi = wadah._opsi = opsi || wadah._opsi || {};                      // "Isi dengan AI" memanggil ulang tanpa opsi
+      var pilih = {}, urut = [], harga = {}, qty = {}, lab = {}, kunci = {}, tMap = {};
       master().tindakan.forEach(function (t) { tMap[t.id] = t; });
-      (rincianAwal || []).forEach(function (r) { if (r && r.id) harga[r.id] = Number(r.harga) || 0; });
+      (rincianAwal || []).forEach(function (r) { if (!r || !r.id) return; harga[r.id] = Number(r.harga) || 0; qty[r.id] = Number(r.qty) || 1; if (r.lab !== undefined && r.lab !== '') lab[r.id] = Number(r.lab) || 0; if (r.lab_kunci) kunci[r.id] = 1; });
       (kode || []).forEach(function (k) { if (!pilih[k]) { pilih[k] = 1; urut.push(k); } });
       var kat = master().kategori;
       wadah.innerHTML = '<span class="lbl">Tindakan (dari master)</span><div class="kat-tdk">' + kat.map(function (k) {
@@ -549,33 +550,51 @@
         return '<div style="--kt:' + warnaPekat(k.warna) + '"><div class="kat-nama"><i></i>' + esc(k.nama) + '</div><div class="baris wrap">' + t.map(function (x) { return '<button type="button" class="chip ' + (pilih[x.id] ? 'aktif' : '') + '" data-t="' + esc(x.id) + '">' + esc(x.nama) + '</button>'; }).join('') + '</div></div>';
       }).join('') + '</div><div class="rincian-tdk" id="rTdk"></div><input type="hidden" name="tindakan_kode"><input type="hidden" name="rincian_tindakan">';
       var kotak = $('#rTdk', wadah);
+      function hargaDari(id) { return harga[id] === undefined ? (tMap[id] ? tMap[id].tarif : 0) : harga[id]; }
+      function jumlah(id) { return qty[id] || 1; }
+      function satuan(id) { return (tMap[id] && tMap[id].satuan) || 'kali'; }
+      function perluLab(id) { return opsi.lab && ((tMap[id] && tMap[id].pakai_lab) || lab[id] !== undefined); }
       function sinkron() {
         $('[name=tindakan_kode]', wadah).value = urut.join(',');
-        $('[name=rincian_tindakan]', wadah).value = JSON.stringify(urut.map(function (id) { return { id: id, harga: harga[id] === undefined ? (tMap[id] ? tMap[id].tarif : 0) : harga[id] }; }));
-        var tot = 0; urut.forEach(function (id) { tot += harga[id] === undefined ? (tMap[id] ? tMap[id].tarif : 0) : harga[id]; });
+        $('[name=rincian_tindakan]', wadah).value = JSON.stringify(urut.map(function (id) { var o = { id: id, harga: hargaDari(id), qty: jumlah(id) }; if (perluLab(id) && (lab[id] !== undefined || kunci[id])) { o.lab = lab[id] === null ? '' : lab[id]; if (kunci[id]) o.lab_kunci = true; } return o; }));
+        var tot = 0; urut.forEach(function (id) {
+          var n = hargaDari(id) * jumlah(id), b = $('[data-tdk="' + id + '"]', kotak); tot += n; if (!b) return;
+          $('[data-jml]', b).textContent = F.rp(n); $('[data-qty]', b).value = jumlah(id); $('[data-kurang]', b).disabled = jumlah(id) <= 1; $('[data-tambah]', b).disabled = jumlah(id) >= 99;
+          var lb = $('[data-lab-ket]', b); if (lb) lb.textContent = 'Total untuk ' + jumlah(id) + ' ' + satuan(id);
+        });
         var e = $('[data-total]', kotak); if (e) e.textContent = F.rp(tot);
       }
       function gambar() {
         if (!urut.length) { kotak.innerHTML = ''; sinkron(); return; }
-        kotak.innerHTML = '<div class="lbl" style="margin:12px 0 6px">Biaya tindakan <span class="muted kecil" style="font-weight:500">· bawaan dari master tarif, boleh disesuaikan</span></div>' +
-          '<div class="list-sederhana">' + urut.map(function (id) {
-            var t = tMap[id] || { nama: id, tarif: 0 }, h = harga[id] === undefined ? t.tarif : harga[id];
-            return '<div><span class="grow">' + esc(t.nama) + (h !== t.tarif ? '<span class="muted kecil" style="display:block">Tarif master ' + esc(F.rp(t.tarif)) + '</span>' : '') + '</span>' +
-              '<label class="in-rp"><span>Rp</span><input class="in num" type="text" inputmode="numeric" data-harga="' + esc(id) + '" value="' + esc(Math.round(h).toLocaleString('id-ID')) + '" aria-label="Biaya ' + esc(t.nama) + '"></label></div>';
-          }).join('') + '<div><b class="grow">Total</b><b class="num" data-total></b></div></div>';
+        kotak.innerHTML = '<div class="tdk-kotak"><b class="tdk-judul">Jumlah dan biaya tindakan</b><div class="muted kecil">Muncul otomatis setelah tindakan di atas dipilih</div>' + urut.map(function (id) {
+          var t = tMap[id] || { nama: id, tarif: 0 }, h = hargaDari(id), nm = esc(t.nama);
+          return '<div class="tdk-baris" data-tdk="' + esc(id) + '"><div class="baris antara"><span class="grow">' + nm + '</span><b class="num" data-jml></b></div>' +
+            '<div class="baris tdk-isi"><span class="jml-atur"><button type="button" data-kurang aria-label="Kurangi jumlah ' + nm + '">' + ik('minus', 'k') + '</button><input type="text" inputmode="numeric" maxlength="2" data-qty aria-label="Jumlah ' + nm + '"><button type="button" data-tambah aria-label="Tambah jumlah ' + nm + '">' + ik('plus', 'k') + '</button></span><span class="muted kecil grow">' + satuan(id) + '</span>' +
+            '<label class="in-rp"><span>Rp</span><input class="in num" type="text" inputmode="numeric" data-harga value="' + esc(Math.round(h).toLocaleString('id-ID')) + '" aria-label="Harga per ' + satuan(id) + ' ' + nm + '"></label></div>' +
+            (h !== t.tarif ? '<div class="muted kecil">Tarif master ' + esc(F.rp(t.tarif)) + '</div>' : '') +
+            (perluLab(id) ? '<div class="tdk-lab"><div class="baris"><span class="grow"><b>Biaya lab</b><span class="muted kecil" data-lab-ket></span></span><label class="in-rp"><span>Rp</span><input class="in num" type="text" inputmode="numeric" data-lab placeholder="Belum tahu" value="' + (lab[id] == null ? '' : esc(Math.round(lab[id]).toLocaleString('id-ID'))) + '"' + (kunci[id] ? ' disabled' : '') + ' aria-label="Biaya lab ' + nm + '"></label></div>' +
+              '<div class="muted kecil">' + (kunci[id] ? 'Sudah diisi Owner atau Bendahara, jadi tidak bisa diubah di sini.' : 'Belum tahu biayanya? Kosongkan saja, Owner atau Bendahara bisa mengisi nanti. Pasien tidak melihat angka ini.') + '</div></div>' : '') + '</div>';
+        }).join('') + '<div class="baris antara tdk-total"><b>Total</b><b class="num" data-total></b></div></div>';
         sinkron();
       }
-      wadah.addEventListener('click', function (e) {
+      $('.kat-tdk', wadah).addEventListener('click', function (e) {
         var b = e.target.closest('[data-t]'); if (!b) return; var id = b.getAttribute('data-t');
         if (pilih[id]) { delete pilih[id]; urut = urut.filter(function (x) { return x !== id; }); } else { pilih[id] = 1; urut.push(id); }
         b.classList.toggle('aktif'); gambar();
       });
-      wadah.addEventListener('input', function (e) {
-        var i = e.target.closest('[data-harga]'); if (!i) return;
-        var angka = i.value.replace(/[^\d]/g, ''); harga[i.getAttribute('data-harga')] = Number(angka) || 0;
+      kotak.addEventListener('click', function (e) {
+        var k = e.target.closest('[data-kurang]'), t = e.target.closest('[data-tambah]'); if (!k && !t) return;
+        var id = e.target.closest('[data-tdk]').getAttribute('data-tdk'); qty[id] = Math.min(99, Math.max(1, jumlah(id) + (t ? 1 : -1))); sinkron();
+        $('[data-qty]', e.target.closest('[data-tdk]')).dispatchEvent(new Event('input', { bubbles: true }));       // supaya draf ikut tersimpan
+      });
+      kotak.addEventListener('input', function (e) {
+        var i = e.target, br = i.closest('[data-tdk]'); if (!br) return; var id = br.getAttribute('data-tdk'), angka = i.value.replace(/[^\d]/g, '');
+        if (i.hasAttribute('data-qty')) { if (!angka) { i.value = ''; return; } qty[id] = Math.min(99, Math.max(1, Number(angka))); sinkron(); return; }
+        if (i.hasAttribute('data-lab')) lab[id] = angka ? Number(angka) : null; else if (i.hasAttribute('data-harga')) harga[id] = Number(angka) || 0; else return;
         var pos = i.value.length - i.selectionStart; i.value = angka ? Number(angka).toLocaleString('id-ID') : ''; try { i.setSelectionRange(i.value.length - pos, i.value.length - pos); } catch (x) { }
         sinkron();
       });
+      kotak.addEventListener('change', function (e) { if (e.target.hasAttribute('data-qty')) sinkron(); });
       gambar();
     },
     /* v2.0.0: resep obat pasca tindakan. Obat dari stok klinik, atau ditulis bebas (beli di apotek). */
@@ -758,7 +777,7 @@
           M.isiForm(b, { keluhan: x.keluhan, objektif: x.objektif, diagnosa: x.diagnosa, tindakan: baru ? '' : x.tindakan, catatan: x.catatan, dokter_nama_tertulis: x.dokter_nama_tertulis });
           if ($('#odo', b)) Komp.odontogram($('#odo', b), x.gigi);
           if ($('#rsp', b)) resep = Komp.resep($('#rsp', b), x.resep, p.alergi);
-          if ($('#tdk', b)) Komp.tindakan($('#tdk', b), x.tindakan_kode, x.rincian_tindakan);
+          if ($('#tdk', b)) Komp.tindakan($('#tdk', b), x.tindakan_kode, x.rincian_tindakan, { lab: Sesi.me.peran === 'dokter' });
           Komp.lampiran($('#lamp', b), lama ? 'riwayat_lama' : 'pasien', p.id, x.lampiran);
           if (W.AIIsi && !scan) AIIsi.rm(b, { lama: lama });                    // v1.3.0: Isi dengan AI
           if (lama) {

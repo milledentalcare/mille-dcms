@@ -218,6 +218,7 @@
     }
     return s;
   }
+  W.PdfMille = { Kanvas: KanvasPdf, bungkus: bungkus, logo: muatLogo, warna: warnaAman };      // v2.7.0: dipakai rincian jasa dokter
   W.tampilKwitansi = tampilKwitansi;
   W.bukaKwitansi = function (idBayar) {
     var t = UI.sheet({ judul: 'Kwitansi', lebar: true, isi: '<div class="sk" style="height:420px"></div>' });

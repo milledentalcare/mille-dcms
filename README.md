@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.6.0
+# Mille Dental Care Management System (MDCMS) v2.7.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.7.0: uang kas untuk Admin, jumlah tindakan, biaya lab per pasien, BHP, jasa dokter setelah diskon dan lunas, GF per shift, dokter pengganti, menu Jasa Saya, dan status gaji. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.6.0: semua pesan WhatsApp punya template yang bisa diubah (termasuk rekening dan QRIS), papan jadwal pindah sendiri di semua HP, pasien lama dicocokkan dengan nama dan tanggal lahir, status reservasi sama di WhatsApp dan halaman, warna kategori tindakan, dan bahasa santai dan hangat. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.5.0: alur status pasien wajib berurutan dan dijaga server, tombol **Isi Rekam Medis**, dan **Kirim rekening via WA** di lembar pembayaran. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.4.0: Tanya AI bisa membaca data dan mengusulkan perubahan yang disetujui pengguna, menu **Reservasi**, halaman pasien lebih cepat, database **Supabase** yang bisa dikembalikan ke Spreadsheet, dan pengingat email/WhatsApp. **Backend (sekarang 7 berkas) dan `docs/` berubah.**
@@ -35,7 +36,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (115), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase) |
 
 ## Pemasangan
 
@@ -88,6 +89,19 @@ Setelah edit langsung di Sheets: jalankan `bersihkanCache` (atau `sinkronSkema` 
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.7.0 (uang kas, jasa dokter, GF, gaji)
+
+1. **Uang Kas** (`kas.list`, `kas.simpan`, `kas.hapus`) di menu Kasir. Disimpan di `Pengeluaran` dan `Pemasukan_Lain` dengan `oleh_id`. Admin hanya menerima catatannya sendiri dan hanya bisa mengubahnya di hari yang sama; dijaga di server.
+2. **Jumlah tindakan.** `rm.simpan` menerima `rincian_tindakan[{id, harga, qty, lab}]`. Jumlah ikut ke tagihan, kwitansi, riwayat, jasa, dan stok bahan.
+3. **Biaya lab dan BHP.** Biaya lab per pasien di `Tagihan.lab`, dilengkapi di *Bendahara → Jasa dokter → Biaya lab*. BHP dan tanda *Pakai lab* di *Aturan jasa*. Angka biaya lab lama di aturan disimpan sebagai catatan dan tidak dipakai menghitung.
+4. **Hitungan jasa** ada di satu tempat, `hitungJasa` di `shared/logika.js`: (harga setelah diskon − lab − BHP × jumlah) × persen, hanya dari tagihan lunas. `Tagihan.jasa_id` memastikan satu tagihan hanya dibayar sekali.
+5. **GF per shift** (`gf_nominal`, `gf_mulai`). Shift dibaca dari jadwal praktik; perubahannya (pengganti, tidak praktik, tambahan) di tab `Shift_Jasa`. Jadwal praktik lama disimpan di `Dokter.jadwal_riwayat` supaya shift yang lewat tidak berubah.
+6. **Rincian sebelum dibayar** (`bdh.jasaKirim`, `jasa.saya`, `jasa.jawab`), tab `Jasa_Kirim`, template WhatsApp `jasa_dokter`, dan PDF. Persetujuan dokter terikat pada sidik angka, jadi batal sendiri bila angkanya berubah.
+7. **Gaji staf** `Gaji_Bayar.status`. Kosong berarti catatan lama dan dianggap sudah dibayar.
+8. **Tabel dan kolom baru** dibuat otomatis di Spreadsheet dan Supabase. Uji v1.8.0, v1.9.0, v2.0.0, v2.6.0, dan backend disesuaikan pada aturan jasa, gaji, dan jumlah template (22).
+
+**Upgrade dari v2.6.0:** tempel ulang `Kode.gs` dan `Logika.gs` → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`). Tidak ada izin baru dan SQL Supabase tidak perlu dijalankan ulang.
 
 ## Pembaruan v2.6.0 (template pesan, jadwal ikut pindah, pasien lama)
 

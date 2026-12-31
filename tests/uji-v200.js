@@ -91,7 +91,7 @@ cek('lunas; kwitansi pelunasan mencatat DP sebelumnya', d2.lunas && d2.kwitansi.
 cek('kwitansi DP dicetak ulang tetap menampilkan sisa saat itu', S.post('kasir.kwitansi', { id: d1.id }, TA).data.sisa === 4500000);
 cek('kwitansi DP lolos cek keaslian', S.post('kwitansi.cek', { no: d1.no_kwitansi, k: d1.kwitansi.kode }).data.asli === true);
 const fee = S.post('bdh.fee', {}, T).data.dokter[0];
-cek('jasa dokter tidak menghitung obat', fee.kotor === 300000 + 6100000 + 250000 && !fee.baris.some(x => /^Obat/.test(x.tindakan)), fee.kotor);
+cek('jasa dokter tidak menghitung obat', fee.kotor === 300000 + 6100000 /* kontrol 250.000 belum lunas, v2.7.0 */ && !fee.baris.some(x => /^Obat/.test(x.tindakan)), fee.kotor);
 
 console.log('\n# Kirim kwitansi WhatsApp');
 const rm3 = rmD({ pasien_id: p3 }).data, b3 = S.post('kasir.bayar', { tagihan_id: rm3.tagihan_id, metode: 'Tunai' }, TA).data;

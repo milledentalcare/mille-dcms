@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.6.0';
+var APP_VERSION = '2.7.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -82,7 +82,7 @@ function aksi_(nama) { pasangEnv_(); return CC.A[nama]; }
 /* ---------------- Cache respons per pengguna (L2) ---------------- */
 var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'pasien.list': 1, 'pasien.get': 1, 'jadwal.list': 1, 'rm.list': 1, 'master.list': 1, 'tim.list': 1, 'audit.list': 1, 'klinik.get': 1,
   'kasir.list': 1, 'kasir.notif': 1, 'metode.list': 1, 'wa.data': 1, 'inv.list': 1, 'resep.list': 1, 'lap.data': 1,
-  'bdh.ringkas': 1, 'bdh.fee': 1, 'bdh.gaji': 1, 'bdh.pengeluaran': 1, 'bdh.pemasukan': 1, 'bdh.aturan': 1, 'ai.status': 1, 'resv.opsi': 1, 'resv.slot': 1, 'resv.list': 1 };
+  'bdh.ringkas': 1, 'bdh.fee': 1, 'bdh.gaji': 1, 'bdh.pengeluaran': 1, 'bdh.pemasukan': 1, 'bdh.aturan': 1, 'bdh.shift': 1, 'bdh.lab': 1, 'jasa.saya': 1, 'kas.list': 1, 'ai.status': 1, 'resv.opsi': 1, 'resv.slot': 1, 'resv.list': 1 };
 function jalankan_(req) {
   pasangEnv_(); _AKSI_KINI = String(req.action || '');
   var a = CC.A[req.action], p = req.payload || {}, kunci = null, sesi = {};
@@ -343,7 +343,7 @@ function hangatkan_(lingkup) {
   c.put(flag, '1', lingkup === 'tick' ? 50 : 60);
   pasangEnv_();
   ['Pengguna', 'Pengaturan', 'Dokter', 'Pegawai', 'Pasien', 'Jadwal', 'Rekam_Medis', 'Master_Kategori', 'Master_Tindakan', 'Metode_Bayar', 'Master_Lain', 'Preferensi_Pengguna',
-   'Tagihan', 'Pembayaran', 'Rencana_Perawatan', 'Cicilan', 'Inventaris', 'Resep', 'Mutasi_Stok', 'Pengeluaran', 'Pemasukan_Lain', 'Gaji_Bayar', 'Pengaturan_AI', 'Log_WA', 'Template_WA', 'Kontak_WA', 'Percakapan_WA', 'Reservasi_WA']
+   'Tagihan', 'Pembayaran', 'Rencana_Perawatan', 'Cicilan', 'Inventaris', 'Resep', 'Mutasi_Stok', 'Pengeluaran', 'Pemasukan_Lain', 'Gaji_Bayar', 'Pengaturan_AI', 'Log_WA', 'Template_WA', 'Kontak_WA', 'Percakapan_WA', 'Reservasi_WA', 'Shift_Jasa', 'Jasa_Kirim']
     .forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
   return 'ok';
 }

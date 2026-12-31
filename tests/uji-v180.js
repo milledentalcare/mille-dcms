@@ -71,26 +71,29 @@ const tA = 'TDK-TAMBAL', tB = (at.tindakan.find(t => t.id !== tA && t.id !== 'TD
 cek('daftar tindakan dari Master Data', at.tindakan.length > 2 && !!tB && at.tindakan.some(t => t.id === tA));
 cek('persen > 100 ditolak', kode(S.post('bdh.aturanSimpan', { default: 40, tindakan: [{ id: tB, persen: 150, lab: 0 }] }, TB)) === 'VALIDATION');
 cek('persen bawaan negatif ditolak', kode(S.post('bdh.aturanSimpan', { default: -1, tindakan: [] }, TB)) === 'VALIDATION');
-let r = ok(S.post('bdh.aturanSimpan', { default: 40, tindakan: [{ id: tB, persen: 60, lab: 50000 }, { id: tA, persen: null, lab: 0 }] }, TB), 'simpan: tindakan B 60% + biaya lab 50.000');
+let r = ok(S.post('bdh.aturanSimpan', { default: 40, gf: 0, tindakan: [{ id: tB, persen: 60, bhp: 50000 }, { id: tA, persen: null, bhp: 0 }] }, TB), 'simpan: tindakan B 60% + BHP 50.000 (v2.7.0)');
 cek('hanya tindakan yang diubah disimpan sebagai khusus', r.khusus === 1);
 const at2 = S.post('bdh.aturan', {}, T).data;
-cek('owner melihat aturan yang sama', at2.tindakan.find(t => t.id === tB).persen === 60 && at2.tindakan.find(t => t.id === tB).lab === 50000 && at2.tindakan.find(t => t.id === tA).persen === null);
+cek('owner melihat aturan yang sama', at2.tindakan.find(t => t.id === tB).persen === 60 && at2.tindakan.find(t => t.id === tB).bhp === 50000 && at2.tindakan.find(t => t.id === tA).persen === null);
 
 console.log('\n# 3. Jasa dokter (sharing fee)');
 const ps = S.post('pasien.simpan', { data: { nama: 'Budi Santoso', wa: '081299990001' } }, TA).data;
 const rm1 = ok(S.post('rm.simpan', { data: { pasien_id: ps.id, jenis: 'Baru', diagnosa: 'Karies', tindakan_kode: [tA, tB], rincian_tindakan: [{ id: tA, harga: 100000 }, { id: tB, harga: 300000 }] } }, TD), 'dokter mengisi RM (tagihan 400.000)');
+const iSt = S.sheets.Tagihan.data[0].indexOf('status');
+cek('belum lunas: jasa belum dihitung (v2.7.0)', S.post('bdh.fee', { periode: bulan }, TB).data.dokter.find(x => x.dokter_id === dok.id).fee === 0);
+S.sheets.Tagihan.data.forEach(row => { if (row[0] === rm1.tagihan_id) row[iSt] = 'Lunas'; }); segar();
 const fee = ok(S.post('bdh.fee', { periode: bulan }, TB), 'bendahara membuka jasa dokter');
 let o = fee.dokter.find(x => x.dokter_id === dok.id);
 cek('jasa = 100.000×40% + (300.000−50.000)×60% = 190.000', o && o.fee === 190000, o);
-cek('tarif kotor 400.000, biaya lab 50.000, 2 baris rincian', o && o.kotor === 400000 && o.lab === 50000 && o.baris.length === 2);
+cek('tarif kotor 400.000, BHP 50.000, 2 baris rincian', o && o.kotor === 400000 && o.bhp === 50000 && o.baris.length === 2);
 cek('rincian per tindakan memuat persen', o && o.baris.find(b => b.kode === tB).persen === 60 && o.baris.find(b => b.kode === tA).persen === 40);
 cek('bulan lain tidak ikut', !S.post('bdh.fee', { periode: bulanLalu }, TB).data.dokter.length);
 // tagihan dibatalkan tidak dihitung
-const iSt = S.sheets.Tagihan.data[0].indexOf('status');
 const rm2 = S.post('rm.simpan', { data: { pasien_id: ps.id, jenis: 'Baru', diagnosa: 'X', tindakan_kode: [tA], rincian_tindakan: [{ id: tA, harga: 500000 }] } }, TD).data;
 S.sheets.Tagihan.data.forEach(row => { if (row[0] === rm2.tagihan_id) row[iSt] = 'Batal'; }); segar();
 cek('tagihan Batal tidak dihitung', S.post('bdh.fee', { periode: bulan }, TB).data.dokter.find(x => x.dokter_id === dok.id).fee === 190000);
-r = ok(S.post('bdh.bayarFee', { periode: bulan, dokter_id: dok.id }, TB), 'tandai jasa dokter dibayar');
+cek('bendahara menunggu persetujuan dokter (v2.7.0)', kode(S.post('bdh.bayarFee', { periode: bulan, dokter_id: dok.id }, TB)) === 'VALIDATION');
+r = ok(S.post('bdh.bayarFee', { periode: bulan, dokter_id: dok.id }, T), 'owner menandai jasa dokter dibayar');
 cek('nominal dibayar dikunci = hitungan server', r.nominal === 190000);
 cek('tidak bisa dibayar dua kali', kode(S.post('bdh.bayarFee', { periode: bulan, dokter_id: dok.id }, TB)) === 'VALIDATION');
 o = S.post('bdh.fee', { periode: bulan }, TB).data.dokter.find(x => x.dokter_id === dok.id);
@@ -107,6 +110,8 @@ ok(S.post('bdh.gajiSimpan', { periode: bulan, pegawai_id: pDewi.pegawai_id, nomi
 ok(S.post('bdh.gajiSimpan', { periode: bulan, pegawai_id: pDewi.pegawai_id, nominal: 3600000, catatan: 'pokok + lembur' }, TB), 'ubah gaji Dewi jadi 3.600.000');
 gj = S.post('bdh.gaji', { periode: bulan }, TB).data;
 cek('ubah gaji tidak membuat baris dobel', S.sheets.Gaji_Bayar.data.filter(x => x[3] === pDewi.pegawai_id).length === 1 && gj.pegawai.find(p => p.nama === 'Dewi').nominal === 3600000);
+cek('gaji bawaannya belum dibayar (v2.7.0)', gj.pegawai.find(p => p.nama === 'Dewi').status === 'Belum dibayar' && S.post('bdh.ringkas', { periode: bulan }, TB).data.gaji_pegawai === 0);
+ok(S.post('bdh.gajiBayar', { id: gj.pegawai.find(p => p.nama === 'Dewi').id, cara_bayar: 'Transfer' }, TB), 'tandai gaji dibayar');
 cek('pegawai tidak dikenal ditolak', kode(S.post('bdh.gajiSimpan', { periode: bulan, pegawai_id: 'PGW-X', nominal: 1 }, TB)) === 'NOT_FOUND');
 
 console.log('\n# 5. Pengeluaran');

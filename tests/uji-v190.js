@@ -37,7 +37,7 @@ const besok = (() => { const d = new Date(hariIni + 'T00:00:00Z'); d.setUTCDate(
 const lusa = (() => { const d = new Date(hariIni + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 2); return d.toISOString().slice(0, 10); })();
 const ctxL = {}; require('vm').runInNewContext(require('fs').readFileSync(__dirname + '/../shared/logika.js', 'utf8') + ';this.CC=CC;', ctxL);
 cek('versi logika = versi backend', require('fs').readFileSync(__dirname + '/../backend/Kode.gs', 'utf8').includes("APP_VERSION = '" + ctxL.CC.VERSI + "'"));
-cek('tab Pemasukan_Lain dibuat setup', !!S.sheets.Pemasukan_Lain && S.sheets.Pemasukan_Lain.data[0].join() === 'id,tanggal,kategori,nominal,keterangan,dicatat_oleh');
+cek('tab Pemasukan_Lain dibuat setup', !!S.sheets.Pemasukan_Lain && S.sheets.Pemasukan_Lain.data[0].join() === 'id,tanggal,kategori,nominal,keterangan,dicatat_oleh,oleh_id,dibuat,nota');
 
 console.log('\n# 1. AI WA menjawab sesuai konteks, template reservasi tidak diulang');
 const ai = S.post('ai.list', {}, T).data;
@@ -102,7 +102,7 @@ S.sheets.Pembayaran.data.push(baris({ id: 'BYR-U1', ref_id: 'TAG-X', tanggal: ha
 segar();
 ok(S.post('bdh.pengeluaranSimpan', { data: { tanggal: hariIni, kategori: 'Listrik', nominal: 400000 } }, TB), 'catat pengeluaran di Bendahara');
 const gj = S.post('bdh.gaji', { periode: bulan }, TB).data.pegawai.find(p => p.nama === 'Dewi');
-ok(S.post('bdh.gajiSimpan', { periode: bulan, pegawai_id: gj.pegawai_id, nominal: 900000 }, TB), 'catat gaji staf');
+ok(S.post('bdh.gajiSimpan', { periode: bulan, pegawai_id: gj.pegawai_id, nominal: 900000, status: 'Sudah dibayar' }, TB), 'catat gaji staf');
 const rk = S.post('bdh.ringkas', { periode: bulan }, TB).data;
 cek('Bendahara: pemasukan lain & total pemasukan', rk.pemasukan_lain === 1500000 && rk.total_pemasukan === rk.pendapatan + 1500000 && rk.pemasukan_lain_kategori['Penjualan produk'] === 300000, rk);
 cek('Bendahara: laba = pasien + lain − pengeluaran − gaji − jasa', rk.laba === rk.pendapatan + rk.pemasukan_lain - rk.pengeluaran - rk.gaji_pegawai - rk.sharing_dokter);
