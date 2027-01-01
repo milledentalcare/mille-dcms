@@ -1,0 +1,37 @@
+const { buatSimulator } = require('./sim-gas'), pg = require('./pg-lokal').mulai(), vm = require('vm');
+process.on('exit', () => pg && pg.berhenti());
+let rpc = []; const log = [];
+const S = buatSimulator({ diam: true, log: s => log.push(s), fetch: (u, o) => { if (!u.includes('supabase.co')) return null; const r = pg.fetch(u, o), a = JSON.parse(o.payload); const t = a.p_tabel || Object.keys(a.p_data || {}); rpc.push(u.split('/rpc/')[1] + '(' + (t.length > 4 ? t.length + ' tabel' : t) + ') turun ' + Math.round(r.body.length / 1024) + 'KB naik ' + Math.round(o.payload.length / 1024) + 'KB'); return r; } });
+S.jalankan('setupAppEnvironment');
+const sandi = (log.join('\n').match(/Username : owner\s+.*?Sandi\s+: (\S+)/s) || [])[1];
+let T = S.post('auth.login', { username: 'owner', password: sandi }).data.token;
+const P = (a, p) => { const r = S.post(a, p || {}, T); if (r.tokenBaru) T = r.tokenBaru; return r; };
+S.jalankan('isiDataContoh');
+// 968 pasien + 1500 rekam medis + 400 jadwal + AUDIT log
+const AUD = +process.argv[2] || 3000;
+S.ctx.__n = AUD;
+S.ctx.__isi = vm.runInContext(`(function(){ kunci_(function(){ var now='2026-12-31 10:00:00', p=[], r=[], j=[], a=[], w=[]; var dok=DB.all('Dokter')[0].id;
+ for (var i=0;i<968;i++) p.push({id:'PSN-'+i+'-abcdefgh',no_rm:'RM-'+i,nama:'Pasien Contoh Nomor '+i,no_rm_lama:'L'+i,pasien_lama:'Ya',nik:'',tgl_lahir:'1990-05-05',jk:'P',wa:'62812'+(1e7+i),alamat:'Jl. Melati Raya No 5 Kel. Contoh Kec. Contoh',alergi:'Tidak ada',tgl_daftar:'2026-12-31',optout_wa:'',dibuat_oleh:'impor',diubah:now,tahu_dari:''});
+ for (i=0;i<968;i++) r.push({id:'RM-'+i+'-abcdefgh',pasien_id:'PSN-'+i+'-abcdefgh',jenis:'Riwayat Lama',tgl_tindakan:'2025-05-05',tgl_input:now,dokter_id:dok,keluhan:'Gigi berlubang kiri bawah',diagnosa:'Karies dentin',tindakan:'Tambal komposit gigi 36 dan scaling',catatan:'Kontrol satu minggu lagi',sumber:'Spreadsheet'});
+ for (i=0;i<400;i++) j.push({id:'J-'+i+'-abcdefgh',pasien_id:'PSN-'+i+'-abcdefgh',dokter_id:dok,tanggal:i<20?env_():'2026-12-0'+(1+i%9),jam:'0'+(i%9)+':30',durasi:30,jenis:'Konsultasi',status:i<20?'Terjadwal':'Selesai',no_antrean:i,diubah:now});
+ for (i=0;i<__n;i++) a.push({id:'LOG-'+i+'-abcdefgh',waktu:now,pengguna:'Sari Admin (admin)',aksi:'STATUS',sheet:'Jadwal',data_id:'J-'+i+'-abcdefgh',ringkas:'Terjadwal → Hadir pasien contoh jam 10.30'});
+ for (i=0;i<500;i++) w.push({id:'WA-'+i,waktu:now,pasien_id:'PSN-'+i+'-abcdefgh',jenis:'h1',mode:'semi',status:'Terkirim',tujuan:'628123456789',pesan:new Array(7).join('Halo Kak, kami mengingatkan jadwal kunjungan. '),ref_id:'J-'+i,oleh:'Sari'});
+ DB.insert('Pasien',p);DB.insert('Rekam_Medis',r);DB.insert('Jadwal',j);DB.insert('Audit_Log',a);DB.insert('Log_WA',w);}); function env_(){return CC.env.today();} })`, S.ctx);
+S.jalankan('__isi');
+const w = r => { if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.data; };
+w(P('db.hubungkan', { url: 'https://abc.supabase.co/', key: pg.KEY })); const q = pg.psql(P('db.sql').data.sql); if (!q.ok) throw new Error(q.err); w(P('db.uji'));
+w(P('db.status')).tabel.forEach(t => w(P('db.salin', { tujuan: 'supabase', tabel: t }))); w(P('db.pindah', { tujuan: 'supabase' }));
+// hitung cache KB
+let cg = 0, cp = 0; const C = S.ctx.CacheService.getScriptCache(), g0 = C.get, p0 = C.put, a0 = C.getAll, pa = C.putAll;
+C.get = k => { const v = g0(k); cg += v ? v.length : 0; return v; }; C.put = (k, v, t) => { cp += v.length; return p0(k, v, t); };
+const ukur = (n, fn) => { rpc = []; cg = cp = 0; const b = S.hitung.baca, t0 = Date.now(), r = fn(); console.log('\n' + n + (r && r.ok === false ? ' GALAT ' + JSON.stringify(r.error) : '') + ': cache baca ' + (cg / 1024 | 0) + 'KB tulis ' + (cp / 1024 | 0) + 'KB, sheet baca ' + (S.hitung.baca - b) + ', respons ' + (JSON.stringify(r || '').length / 1024 | 0) + 'KB'); rpc.forEach(x => console.log('   ' + x)); };
+const hari = w(P('jadwal.list', {})).dari; const id = w(P('jadwal.list', {})).items.find(j => j.status === 'Terjadwal').id;
+S.jalankan('bersihkanCache'); ukur('boot dingin', () => P('auth.boot')); ukur('dash', () => P('dash.beranda')); 
+ukur('dash (sama lagi, kena cache)', () => P('dash.beranda')); 
+S.jalankan('bersihkanCache'); S.jalankan('pemicuHangat'); S.jalankan('pemicuHangat');
+ukur('jadwal.status + _sesudah (sesudah dihangatkan)', () => S.post('jadwal.status', { id, status: 'Hadir', _sesudah: [['jadwal.list', { tgl: hari }]] }, T));
+ukur('jadwal.list', () => P('jadwal.list', {tgl: hari}));
+ukur('jadwal.status ke-2', () => S.post('jadwal.status', { id, status: 'Sedang Tindakan', _sesudah: [['jadwal.list', { tgl: hari }]] }, T));
+ukur('segarkan 8 data di latar', () => S.post('batch', { calls: ['dash.beranda', 'pasien.list', 'kasir.list', 'rm.list', 'wa.data', 'lap.data', 'inv.list', 'tim.list'].map(a => ({ action: a, payload: {} })) }, T));
+ukur('pemicu 5 menit sesudah perubahan', () => { S.jalankan('pemicuHangat'); });
+ukur('pemicu 5 menit tanpa perubahan', () => { S.jalankan('pemicuHangat'); });

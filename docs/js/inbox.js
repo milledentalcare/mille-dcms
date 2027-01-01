@@ -114,7 +114,7 @@
     (navigator.clipboard ? navigator.clipboard.writeText(tautanResv()) : Promise.reject()).then(function () { UI.toast('Tautan reservasi disalin.'); }, function () { UI.toast('Belum bisa menyalin otomatis. Tekan lama tautannya untuk menyalin.', 'info'); });
   }
   /* v2.3.0: konfirmasi & tolak sekali tekan. PROSES = kartu yang sedang dikerjakan server; Admin boleh langsung lanjut ke kartu lain. */
-  var PROSES = {}, SEGAR = [['resv.list', {}], ['dash.data', {}], ['inbox.list', {}]];
+  var PROSES = {}, SEGAR = [['resv.list', {}], ['dash.beranda', {}], ['inbox.list', {}]];
   function depan(n) { return String(n || 'pasien').split(' ')[0]; }
   function tombolChat(r) {
     if (isTg(r.nomor)) return '<a class="btn ghost" href="#/inbox/' + encodeURIComponent(r.nomor) + '" aria-label="Buka chat Telegram">' + ik('send') + 'Chat</a>';
@@ -318,19 +318,19 @@
       var self = this;
       if (D.hidden || !Sesi.me || !$('#sb')) return;
       if (!self.penuh) {                                                // v2.4.0: Dokter & Perawat hanya memantau angka reservasi
-        Data._antre('resv.list', {}, true).then(function (r) {
+        Data._antre('resv.list', {}, true).then(function (x) { var r = x.d;
           if (self._r != null && r.menunggu > self._r) UI.toast('Ada reservasi baru.', 'info', { label: 'Lihat', fn: function () { Router.ke('#/reservasi'); } });
           self._r = r.menunggu; self.badgeResv(r.menunggu);
         }).catch(function () { });
         return;
       }
-      Data._antre('inbox.notif', {}, true).then(function (r) {
+      Data._antre('inbox.notif', {}, true).then(function (x) { var r = x.d;
         var n = r.belum, lama = self._n, resvBaru = self._r != null && r.reservasi > self._r; self._n = n; self._r = r.reservasi;
         self.badge(n); self.badgeResv(r.reservasi);
         if (lama !== null && (n > lama || resvBaru)) {
           var diInbox = Router.saatIni && Router.saatIni.id === 'inbox';
           if (resvBaru && Router.saatIni && Router.saatIni.id === 'reservasi') { Data._jaringan('resv.list', {}, Data.kunci('resv.list', {}), true).catch(function () { }); UI.toast('Reservasi baru masuk.', 'info'); }
-          else if (resvBaru && Router.saatIni && Router.saatIni.id === 'dashboard') { Data._jaringan('dash.data', {}, Data.kunci('dash.data', {}), true).catch(function () { }); UI.toast('Reservasi baru masuk. Tekan Konfirmasi atau Tolak di bagian atas.', 'info'); }
+          else if (resvBaru && Router.saatIni && Router.saatIni.id === 'dashboard') { Data._jaringan('dash.beranda', {}, Data.kunci('dash.beranda', {}), true).catch(function () { }); UI.toast('Reservasi baru masuk. Tekan Konfirmasi atau Tolak di bagian atas.', 'info'); }
           else if (diInbox && !UI.adaSheet() && !Router.saatIni.param[0]) Router.muatUlang();
           else if (resvBaru) UI.toast('Ada reservasi baru yang menunggu konfirmasi.', 'info', { label: 'Lihat', fn: function () { Router.ke('#/reservasi'); } });
           else if (!diInbox) UI.toast('Ada pesan WhatsApp baru.', 'info', { label: 'Buka Inbox', fn: function () { Router.ke('#/inbox'); } });

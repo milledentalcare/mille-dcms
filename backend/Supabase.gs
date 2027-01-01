@@ -104,26 +104,43 @@ var SB_AKSI_RINGAN = { 'auth.login': 1, 'auth.google': 1, 'pref.simpan': 1 };
 function sbFlush_() {
   var data = {}, tabel = Object.keys(_PEND);
   if (!tabel.length) return;
-  var rusak = tabel.some(function (t) { return _DB[t].cermin; });
+  var rusak = tabel.some(function (t) { return _DB[t] && _DB[t].cermin; });
   if (rusak) {
     if (SB_AKSI_RINGAN[_AKSI_KINI]) { _PEND = {}; return; }                             // masuk aplikasi tetap bisa; hanya catatan waktu login yang dilewati
     throw sbJeda_('membaca cermin');
   }
-  tabel.forEach(function (t) {
-    var p = _PEND[t], d = _DB[t], kolom = d.head.filter(String), o = { kolom: kolom, ubah: [], tambah: [], hapus: [] };
-    Object.keys(p.ubah).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) { if (d.rows[i].__kosong) o.hapus.push(i + 2); else o.ubah.push(sbBaris_(kolom, d.rows[i], i)); });
-    p.tambah.forEach(function (r, i) { o.tambah.push(sbBaris_(kolom, r, d.n0 + i)); });
-    if (o.ubah.length || o.tambah.length || o.hapus.length) data[t] = o;
-  });
-  var ubahTab = Object.keys(data);
+  /* v2.10.0: tabel yang hanya ditambah (Audit_Log) tidak dimuat; cukup nomor baris terakhirnya. Belum diketahui → ditaksir dari jumlah barisnya (jawaban 2 KB);
+     bila taksirannya sudah dipakai baris lain, database menolak seluruh simpanan dan tabelnya baru dimuat. */
+  var taksir = true, akhir = function (t) { var n = barisAkhir_(t); if (n === null && taksir) { var st = sbRpc_('mdcms_status', {}, { ulang: true }).tabel[t]; n = st ? Number(st.n) : null; } if (n === null) { _DB[t] = null; n = muatTabelBaru_(t).rows.length; if (_DB[t] && _DB[t].cermin) throw sbJeda_('membaca cermin'); _DB[t] = null; } return n; };
+  var susun = function () {
+    data = {};
+    tabel.forEach(function (t) {
+      var p = _PEND[t], d = p.buta ? { head: CC.SKEMA[t], n0: akhir(t) } : _DB[t], kolom = d.head.filter(String), o = { kolom: kolom, ubah: [], tambah: [], hapus: [] };
+      Object.keys(p.ubah).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) { if (d.rows[i].__kosong) o.hapus.push(i + 2); else o.ubah.push(sbBaris_(kolom, d.rows[i], i)); });
+      p.tambah.forEach(function (r, i) { o.tambah.push(sbBaris_(kolom, r, d.n0 + i)); });
+      if (o.ubah.length || o.tambah.length || o.hapus.length) data[t] = o;
+      if (p.buta) p.n1 = d.n0 + p.tambah.length;
+    });
+  };
+  var buta = tabel.filter(function (t) { return _PEND[t].buta; }), lupa = function () { buta.forEach(function (t) { barisAkhir_(t, null); }); };
+  var ubahTab;
+  try { susun(); }
+  catch (e) { if (e.code === 'DB_JEDA' && SB_AKSI_RINGAN[_AKSI_KINI]) { _PEND = {}; return; } throw e; }
+  ubahTab = Object.keys(data);
   if (ubahTab.length) {
-    try { sbRpc_('mdcms_tulis', { p_data: data }); }
-    catch (e) {
-      naikkanVersi_(ubahTab.map(function (t) { return 'tab_' + t; }).concat(['data']));  // hasil tulis tidak pasti → paksa baca ulang
+    try {
+      try { sbRpc_('mdcms_tulis', { p_data: data }); }
+      catch (e) {
+        if (e.code !== 'DB_BENTROK' || !buta.length) throw e;                                // nomor baris yang diingat sudah dipakai: transaksi batal utuh, jadi aman dihitung ulang dan dikirim sekali lagi
+        taksir = false; lupa(); naikkanVersi_(buta.map(function (t) { return 'tab_' + t; })); susun(); sbRpc_('mdcms_tulis', { p_data: data });
+      }
+    } catch (e) {
+      lupa();
+      naikkanVersi_(ubahTab.map(function (t) { return 'tab_' + t; }).concat(['umum']));  // hasil tulis tidak pasti → paksa baca ulang
       if (e.code === 'DB_JEDA' && SB_AKSI_RINGAN[_AKSI_KINI]) { _PEND = {}; return; }
       throw e;
     }
-    ubahTab.forEach(function (t) { _DB[t].n0 = _DB[t].rows.length; });
+    ubahTab.forEach(function (t) { var p = _PEND[t]; if (p.buta) { barisAkhir_(t, p.n1); return; } _DB[t].n0 = _DB[t].rows.length; if (TABEL_TAMBAH[t]) barisAkhir_(t, _DB[t].n0); });
   }
   return ubahTab;
 }
@@ -137,13 +154,20 @@ function sheetUntuk_(t, kolom) {
   return { sh: sh, head: head };
 }
 /** Menyamakan satu tab dengan Supabase. Hanya baris yang berbeda yang ditulis. DIPANGGIL DI DALAM KUNCI. */
-function cerminTabel_(t, x, terimaSusut) {
+function cerminTabel_(t, x, terimaSusut) { return cerminTulis_(cerminBanding_(t, x, terimaSusut)); }
+/** v2.10.0: bagian yang lama (membaca dan membandingkan), tidak mengubah isi baris apa pun, jadi boleh di luar kunci. */
+function cerminBanding_(t, x, terimaSusut) {
   var k = sheetUntuk_(t, x.kolom), sh = k.sh, head = k.head, target = sbKeRows_(x), kini = bacaSheet_(t).rows;
   var isi = function (a) { return a.filter(function (r) { return !r.__kosong; }).length; }, nS = isi(target), nK = isi(kini);
   if (!terimaSusut && nK >= 20 && nS < nK / 2) throw galat_('DB_SUSUT', 'Tabel ' + t + ' di Supabase berisi ' + nS + ' baris, padahal di Spreadsheet ada ' + nK + '. Spreadsheet tidak diubah agar datanya aman.');
   var n = Math.max(target.length, kini.length), beda = [], teks = function (r) { return head.map(function (c) { return c ? sbNilai_(r && r[c]) : ''; }); };
   var T = [], S = '\u001f';
   for (var i = 0; i < n; i++) { T[i] = teks(target[i]); if (T[i].join(S) !== teks(kini[i]).join(S)) beda.push(i); }
+  return { sh: sh, head: head, T: T, beda: beda, n: n };
+}
+/** Bagian yang singkat: menulis baris yang berbeda saja. DIPANGGIL DI DALAM KUNCI. */
+function cerminTulis_(b) {
+  var sh = b.sh, head = b.head, T = b.T, beda = b.beda, n = b.n;
   if (!beda.length) return 0;
   var maks = sh.getMaxRows(); if (n + 1 > maks) sh.insertRowsAfter(maks, n + 1 - maks + 500);
   for (var a = 0; a < beda.length; a++) {
@@ -152,6 +176,25 @@ function cerminTabel_(t, x, terimaSusut) {
   }
   return beda.length;
 }
+/** v2.10.0: membaca dan membandingkan di luar kunci supaya orang yang sedang menyimpan tidak ikut menunggu; kunci hanya dipegang saat menulis ke Sheets.
+ *  Bila tabelnya berubah di tengah jalan (nomor versinya lain) atau mode database berganti, hasil bandingnya dibuang dan diulang. */
+function cerminSingkat_(t) {
+  var versiKini = function () { _VERS = null; return versi_('tab_' + t); };
+  for (var i = 0; i < 4; i++) {
+    _PROP = null; if (!modeSupabase_()) return false;
+    var pindah = prop_('DB_PINDAH_PADA'), v = versiKini(), dalam = i === 3, l = LockService.getScriptLock(), b = null;   // tabel terus berubah: kali terakhir seluruhnya di dalam kunci, seperti sebelumnya
+    if (!dalam) b = cerminBanding_(t, sbRpc_('mdcms_baca', { p_tabel: [t] }, { ulang: true })[t]);
+    if (b && !b.beda.length && versiKini() === v) return true;
+    if (!l.tryLock(15000)) return false;
+    try {
+      _PROP = null; if (!modeSupabase_() || prop_('DB_PINDAH_PADA') !== pindah) return false;
+      if (dalam) { cerminTabel_(t, sbRpc_('mdcms_baca', { p_tabel: [t] }, { ulang: true })[t]); return true; }
+      if (versiKini() !== v) continue;
+      cerminTulis_(b); SpreadsheetApp.flush(); return true;
+    } finally { l.releaseLock(); }
+  }
+  return false;
+}
 /** Pemicu 5 menit & sebelum backup: hanya tabel yang berubah sejak cermin terakhir. */
 function cerminkanSupabase_() {
   if (!modeSupabase_()) return 'sheets';
@@ -159,13 +202,8 @@ function cerminkanSupabase_() {
   try { lama = JSON.parse(prop_('DB_CERMIN', '{}')); } catch (e) { }
   Object.keys(st.tabel).forEach(function (t) {
     if (lama[t] === st.tabel[t].diubah) return;
-    var l = LockService.getScriptLock(); if (!l.tryLock(15000)) { tertunda.push(t); return; }
-    try {
-      _PROP = null; if (!modeSupabase_()) return;
-      cerminTabel_(t, sbRpc_('mdcms_baca', { p_tabel: [t] }, { ulang: true })[t]);
-      lama[t] = st.tabel[t].diubah;
-    } catch (e) { galat = e.message; tertunda.push(t); console.error('Cermin ' + t + ': ' + e.message); }
-    finally { l.releaseLock(); }
+    try { if (cerminSingkat_(t)) lama[t] = st.tabel[t].diubah; else tertunda.push(t); }
+    catch (e) { galat = e.message; tertunda.push(t); console.error('Cermin ' + t + ': ' + e.message); }
   });
   PROPS.setProperties({ DB_CERMIN: JSON.stringify(lama), DB_CERMIN_GALAT: galat });
   if (!tertunda.length) PROPS.setProperty('DB_CERMIN_WAKTU', Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'));

@@ -15,7 +15,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 (function (CC) {
   'use strict';
 
-  CC.VERSI = '2.9.0';
+  CC.VERSI = '2.10.0';
   CC.A = {};             // registry aksi: { roles, tulis, publik, tanpaKunci, fn(ctx, p) }
 
   /* ---------------- KONSTANTA ---------------- */
@@ -45,6 +45,11 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     if (ke === 'Batal') return { code: 'ALUR', pesan: 'Kunjungan hanya bisa dibatalkan saat masih Terjadwal atau Hadir.' };
     if (dari === 'Sedang Tindakan' && ke === 'Menunggu Kasir') return { code: 'ALUR', pesan: 'Pasien pindah ke Menunggu Kasir otomatis setelah dokter menyimpan rekam medis.' };
     return { code: 'ALUR', pesan: 'Status harus berurutan: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai. Tidak bisa dari ' + dari + ' ke ' + ke + '.' };
+  };
+  /* v2.10.0: kembali SATU langkah, hanya sebelum rekam medis kunjungan itu tersimpan. Terpisah dari ALUR_JADWAL supaya tidak ikut jadi pilihan langkah maju atau Tanya AI. */
+  var MUNDUR_JADWAL = { 'Hadir': 'Terjadwal', 'Sedang Tindakan': 'Hadir' };
+  CC.mundurJadwal = function (j, peran, dokterId) {
+    return MUNDUR_JADWAL[j.status] && !j.terkunci && (peran === 'owner' || peran === 'admin' || (peran === 'dokter' && !!dokterId && j.dokter_id === dokterId)) ? MUNDUR_JADWAL[j.status] : '';
   };
   var SESI_JAM = 12;
 
@@ -510,6 +515,15 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     }
   });
 
+  /* v2.10.0: beranda. Dokter hanya menerima pasiennya hari ini + ulang tahun Keluarga Mille; peran lain tetap memakai isi dash.data. */
+  aksi('dash.beranda', {
+    fn: function (ctx) {
+      var u = ctx.u, today = env().today(); if (u.r !== 'dokter') return CC.A['dash.data'].fn(ctx);
+      var pMap = {}, dMap = {}; db().all('Pasien').forEach(function (x) { pMap[x.id] = x; }); db().all('Dokter').forEach(function (d) { dMap[d.id] = d; });
+      var a = db().all('Jadwal').filter(function (j) { return j.tanggal === today && j.status !== 'Batal' && j.dokter_id === u.f; });
+      return { hari: today, pasien: CC.urutkanAntrean(a).map(function (j) { return ringkasJadwal(j, pMap, dMap); }), ultah: ulangTahunDekat(u, today) };
+    }
+  });
   function resvMenunggu() {
     var a = db().all('Reservasi_WA').filter(function (r) { return r.status === STATUS_RESV; }).sort(function (x, y) { return (str(x.tanggal) + str(x.jam)).localeCompare(str(y.tanggal) + str(y.jam)); });
     return { total: a.length, items: a.slice(0, 10).map(ringkasResv), tpl: tplResv() };
@@ -976,6 +990,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         var tagih = {}; db().all('Tagihan').forEach(function (t) { if (t.jadwal_id && t.status === 'Belum Bayar') tagih[t.jadwal_id] = 1; });
         items.forEach(function (j) { if (j.status === 'Menunggu Kasir') j.belum_bayar = !!tagih[j.id]; });
       }
+      if (items.some(function (j) { return MUNDUR_JADWAL[j.status]; })) { var tk = env().ingat ? env().ingat('terisi', ['Rekam_Medis', 'Resep', 'Tagihan'], kunjunganTerisi) : kunjunganTerisi(); items.forEach(function (j) { if (MUNDUR_JADWAL[j.status]) j.terkunci = !!tk[j.id]; }); }   // v2.10.0
       var hitung = {}; STATUS_JADWAL.forEach(function (s) { hitung[s] = 0; }); items.forEach(function (j) { hitung[j.status]++; });
       return { dari: dari, sampai: sampai, items: items, hitung: hitung, libur: dari === sampai ? str((liburPada(dari) || {}).catatan) : '' };
     }
@@ -1066,9 +1081,30 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       if (tolak) throw galat(tolak.code, tolak.pesan);
       if (j.status === s) return { id: j.id, status: s };               // tombol tertekan dua kali: tidak ada yang berubah
       if (j.status === 'Batal' && s === 'Terjadwal') tolakLibur(j.tanggal);
+      var dari = j.status;                                              // v2.10.0: disimpan dulu; sesudah update, j.status sudah berisi status baru
       db().update('Jadwal', j.id, { status: s, diubah: env().nowStr(), status_oleh: ctx.u.n });
-      audit(ctx, 'STATUS', 'Jadwal', j.id, j.status + ' → ' + s);
+      audit(ctx, 'STATUS', 'Jadwal', j.id, dari + ' → ' + s);
       return { id: j.id, status: s };
+    }
+  });
+
+  /* v2.10.0: kunjungan yang sudah punya rekam medis, resep, atau tagihan → statusnya tidak bisa dikembalikan */
+  function kunjunganTerisi() {
+    var h = {};
+    db().all('Rekam_Medis').forEach(function (r) { if (r.jadwal_id) h[r.jadwal_id] = 1; });
+    ['Resep', 'Tagihan'].forEach(function (t) { db().all(t).forEach(function (x) { if (x.jadwal_id && x.status !== 'Batal') h[x.jadwal_id] = 1; }); });
+    return h;
+  }
+  aksi('jadwal.mundur', {
+    roles: ['owner', 'admin', 'dokter'], tulis: true, fn: function (ctx, p) {
+      var u = ctx.u, j = db().get('Jadwal', str(p.id)); if (!j) throw galat('NOT_FOUND', 'Jadwal tidak ditemukan.');
+      if (u.r === 'dokter' && j.dokter_id !== u.f) throw galat('FORBIDDEN', 'Dokter hanya dapat mengubah status jadwal sendiri.');
+      if (str(p.dari) !== j.status) throw galat('BERUBAH', 'Status pasien ini baru saja berubah menjadi ' + j.status + '. Periksa dulu, lalu coba lagi.');      // tertekan dua kali / perangkat lain lebih dulu
+      var ke = MUNDUR_JADWAL[j.status]; if (!ke) throw galat('ALUR', 'Status ' + j.status + ' tidak bisa dikembalikan.');
+      if (kunjunganTerisi()[j.id]) throw galat('TERKUNCI', 'Rekam medis atau tagihan kunjungan ini sudah tersimpan, jadi statusnya tidak bisa dikembalikan.');
+      db().update('Jadwal', j.id, { status: ke, diubah: env().nowStr(), status_oleh: u.n });
+      audit(ctx, 'STATUS', 'Jadwal', j.id, str(p.dari) + ' → ' + ke + ' (dikembalikan)');
+      return { id: j.id, status: ke };
     }
   });
 
@@ -3893,13 +3929,13 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     { j: 'Peran & hak akses', k: 'peran akses owner admin dokter perawat hak menu login akun',
       t: 'Empat peran: Owner (semua menu termasuk Master Data, Profil Klinik, Integrasi, Log Audit), Admin (jadwal, pasien, kasir per pasien, WhatsApp & reservasi, tim; gabungan admin/kasir/resepsionis; tidak melihat total harian, laporan, atau ringkasan keuangan), Dokter (jadwal & pasien miliknya, rekam medis baru; hanya melihat data pasien, tidak bisa mengubah, tapi boleh mendaftarkan pasien baru), Perawat (jadwal, pasien, rekam medis riwayat lama, obat & stok). Menu Tanya AI tersedia untuk semua peran. Akun dibuat & diubah Owner di Tim Klinik (username, sandi, centang wajib ganti sandi). Login bisa dengan username+sandi atau Google (email didaftarkan Owner di Integrasi → Login Google). Akun terkunci 15 menit setelah 5 kali salah sandi.' },
     { j: 'Jadwal & antrean', k: 'jadwal antrean status terjadwal hadir tindakan kasir selesai batal pindah board kanban kalender list jadwal ulang bentrok',
-      t: 'Menu Jadwal punya tampilan Board (kolom status), List, dan Kalender per dokter. Alur status: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai (atau Batal, khusus Owner/Admin). Alur ini wajib berurutan, tidak bisa dilompati atau mundur. Pindah status: tombol di kartu, menu titik tiga, seret kartu (komputer), atau geser kartu ke kanan (HP). Pasien Hadir dan Mulai Tindakan bisa ditekan Owner, Admin, Dokter, dan Perawat. Saat Sedang Tindakan, dokter menekan Isi Rekam Medis; begitu disimpan, pasien otomatis ke Menunggu Kasir, termasuk tindakan tanpa biaya. Rekam medis yang disimpan saat masih Terjadwal atau Hadir tidak memindahkan status. Selesai hanya oleh Owner/Admin: lewat pembayaran (lunas atau DP) atau tombol Selesai. Batal hanya dari Terjadwal atau Hadir. Jenis kunjungan bisa dipilih atau diketik sendiri. Status Selesai TERKUNCI: tidak bisa dipindah ke status lain atau dijadwal ulang; untuk kunjungan berikutnya tekan "Buat Jadwal Baru". Antrean hari ini diurutkan: Terjadwal paling atas, Selesai paling bawah. Sistem menolak jadwal bentrok (dokter sama di jam beririsan; panjang kunjungan mengikuti durasi dokter di Tim Klinik, atau durasi khusus tindakan di Master Data) dan jadwal di tanggal lampau.' },
+      t: 'Menu Jadwal punya tampilan Board (kolom status), List, dan Kalender per dokter. Alur status: Terjadwal → Hadir → Sedang Tindakan → Menunggu Kasir → Selesai (atau Batal, khusus Owner/Admin). Alur ini wajib berurutan, tidak bisa dilompati. Pindah status: tombol di kartu (di HP ditanya dulu), menu titik tiga, atau seret kartu (komputer). Salah pencet: tekan tulisan Kembalikan ke Hadir atau Kembalikan ke Terjadwal di bawah tombol kartu. Itu hanya mundur satu langkah, hanya untuk Owner, Admin, dan dokter pasien itu, dan terkunci setelah rekam medis tersimpan. Pasien Hadir dan Mulai Tindakan bisa ditekan Owner, Admin, Dokter, dan Perawat. Saat Sedang Tindakan, dokter menekan Isi Rekam Medis; begitu disimpan, pasien otomatis ke Menunggu Kasir, termasuk tindakan tanpa biaya. Rekam medis yang disimpan saat masih Terjadwal atau Hadir tidak memindahkan status. Selesai hanya oleh Owner/Admin: lewat pembayaran (lunas atau DP) atau tombol Selesai. Batal hanya dari Terjadwal atau Hadir. Jenis kunjungan bisa dipilih atau diketik sendiri. Status Selesai TERKUNCI: tidak bisa dipindah ke status lain atau dijadwal ulang; untuk kunjungan berikutnya tekan "Buat Jadwal Baru". Antrean hari ini diurutkan: Terjadwal paling atas, Selesai paling bawah. Sistem menolak jadwal bentrok (dokter sama di jam beririsan; panjang kunjungan mengikuti durasi dokter di Tim Klinik, atau durasi khusus tindakan di Master Data) dan jadwal di tanggal lampau.' },
     { j: 'Shift & jadwal dokter', k: 'shift jam operasional praktik dokter jadwal praktik shift 1 shift 2 jam kerja',
       t: 'Klinik memakai 2 shift. Owner mengatur jam mulai & selesai Shift 1 dan Shift 2 di Profil Klinik → tab Pengaturan. Di Tim Klinik → Ubah dokter → Jadwal praktik: aktifkan hari praktik lalu pilih Shift 1, Shift 2, Shift 1 + 2, atau Jam lain (isi manual). Hari yang memakai shift otomatis mengikuti jam shift terbaru bila jam shift diubah. Dokter boleh mengubah jadwal praktiknya sendiri. Dokter berhalangan di satu tanggal: Jadwal → tab Dokter Praktik → Ganti dokter. Dokter bisa mencari pengganti sendiri (berlaku setelah penggantinya menekan Saya bisa), Admin/Owner langsung berlaku. Hari Minggu 1 shift 09.00-14.00, dokter memilih sendiri di tab Dokter Praktik → Hari Minggu, satu dokter per Minggu; Minggu tanpa dokter tidak bisa dipilih pasien.' },
     { j: 'Hari libur klinik', k: 'libur klinik tutup tanggal merah cuti bersama lebaran tahun baru',
       t: 'Jadwal, tab Dokter Praktik, bagian Hari libur (Owner/Admin). Isi tanggal dan keterangan, lalu tekan Liburkan. Pasien tidak bisa memilih tanggal itu, jadwal baru ditolak, dan GF tidak dihitung. Pasien yang sudah terdaftar tidak dibatalkan otomatis: tekan Kabari WA, lalu pindahkan jadwalnya. Batalkan libur kapan saja selama jasa dokternya belum dibayar.' },
     { j: 'Analisis & ulang tahun', k: 'analisis bisnis target tren naik turun saran marketing pasien lama tidak datang ulang tahun ucapan kado tanggal lahir',
-      t: 'Menu Analisis hanya untuk Owner: Ringkasan (mingguan atau bulanan), Pasien, dan Saran. Tombol Jelaskan dengan AI hanya mengirim angka gabungan. Kartu Ulang tahun ada di Overview: tim klinik terlihat semua staf sejak 7 hari sebelumnya, pasien hanya untuk Owner dan Admin. Tanggal lahir dokter dan pegawai diisi di Tim Klinik.' },
+      t: 'Menu Analisis hanya untuk Owner: Ringkasan (mingguan atau bulanan), Pasien, dan Saran. Tombol Jelaskan dengan AI hanya mengirim angka gabungan. Kartu Ulang tahun ada di Overview: Keluarga Mille terlihat semua staf sejak 7 hari sebelumnya, pasien hanya untuk Owner dan Admin. Tanggal lahir dokter dan pegawai diisi di Tim Klinik.' },
     { j: 'Pasien & rekam medis', k: 'pasien rekam medis rm odontogram diagnosa objektif keluhan riwayat lama scan alergi no rm',
       t: 'Daftar pasien baru di menu Pasien (Owner/Admin/Dokter). No. RM dibuat otomatis; pasien lama bisa punya No. RM lama. Rekam medis baru (dokter): Keluhan, Odontogram FDI, Objektif, Diagnosa, tindakan dengan biaya bawaan master tarif (boleh disesuaikan per kunjungan) → otomatis jadi tagihan Kasir dan memotong stok bahan. Di formulir yang sama dokter bisa menulis Resep obat pasca tindakan (nama obat, jumlah, aturan pakai); obat dari stok klinik memotong stok dan masuk tagihan, obat "tebus di luar" hanya tercetak di resep. Riwayat Lama untuk menyalin catatan/scan kartu lama. Tombol "Isi dengan AI" mengisi formulir dari catatan/dikte/foto bila penyedia AI aktif; selalu periksa sebelum Simpan.' },
     { j: 'Kasir, kwitansi, DP & pelunasan', k: 'kasir tagihan bayar pembayaran kwitansi diskon dp uang muka pelunasan lunas metode bayar transfer qris bank cetak print pdf struk cicilan',

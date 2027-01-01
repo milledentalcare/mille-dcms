@@ -24,10 +24,16 @@
         if (/^#\/cek-kwitansi/.test(location.hash) && W.cekKwitansiPublik) return W.cekKwitansiPublik();
         if (!Sesi.muat()) return self.keLogin();
         var bootLama = Sesi.bootTersimpan();
-        if (bootLama) {                                                    // F5 tanpa menunggu server
+        if (bootLama) {                                                    // v2.10.0: dibuka lagi kapan pun tanpa menunggu server (dulu hanya F5)
           self.terapkanBoot(bootLama); Data.pulihkanSesi(); self.gambar(); Router.tampilkan();
           API.panggil('auth.boot', {}, { diam: true }).then(function (b) {
-            if (M.hashData(b) !== M.hashData(bootLama)) { self.terapkanBoot(b); self.gambarMenu(); }
+            if (!Sesi.me) return;
+            if (M.hashData(b) !== M.hashData(bootLama)) {
+              self.terapkanBoot(b); self.gambarMenu();
+              if (b.me.peran !== bootLama.me.peran || !(b.menu || []).some(function (m) { return m.id === Router.urai().id; })) Router.tampilkan();   // peran diganti sejak terakhir dibuka
+              else if (Router.urai().id === 'dashboard') Router.segarkanDiam();      // pemberitahuan di beranda ikut isi boot terbaru
+            }
+            if (!UI.adaSheet()) self.cekWajibGanti();
           }).catch(function () { });
         } else {
           $('#app').innerHTML = '<div class="login-wrap"><div class="brand-besar"><div class="logo-kotak">' + '<img src="' + esc(W.logoKlinik()) + '" alt="" referrerpolicy="no-referrer">' + '</div><div class="muted">Memuat…</div></div></div>';
@@ -154,7 +160,7 @@
       if (!Sesi.boot || !Sesi.boot.menu.some(function (m) { return m.id === 'kasir'; })) return;
       var kenal = null;
       var cek = function () {
-        Data._antre('kasir.notif', {}, true).then(function (r) {
+        Data._antre('kasir.notif', {}, true).then(function (x) { var r = x.d;
           var baru = kenal ? r.menunggu.filter(function (m) { return !kenal[m.jadwal_id]; }) : [];
           kenal = {}; r.menunggu.forEach(function (m) { kenal[m.jadwal_id] = 1; });
           self.badgeKasir(r.jumlah);
@@ -249,7 +255,7 @@
         lipatan('tim', 'Tim Bertugas', (b.bertugas || []).map(function (t) { return '<div class="tim-item" title="' + esc(t.nama + ' — ' + t.info) + '">' + M.avatar(t.foto, t.nama, 'k') + '<div class="sb-teks grow" style="min-width:0"><div class="trunc tebal">' + esc(t.nama) + '</div><div class="sub trunc">' + esc(t.info) + '</div></div>' + (t.praktik ? '<span class="on"></span>' : '') + '</div>'; }).join('') || '<div class="tim-item sb-teks" style="opacity:.7">Belum ada data tim</div>') +
         '</div><div class="sb-bawah"><a class="nav-a" href="#" id="btnKeluar" data-label="Log out">' + ik('power') + '<span class="sb-teks">Log out</span></a></div>';
       $('#brandM').innerHTML = logo + '<span class="trunc">' + esc(k.nama) + '</span>';
-      var jam = +F.jamKini().slice(0, 2), salam = jam < 11 ? 'Selamat pagi' : jam < 15 ? 'Selamat siang' : jam < 18 ? 'Selamat sore' : 'Selamat malam';
+      var salam = F.salam();
       $('#sapa').innerHTML = '<div class="h1" style="font-size:22px;line-height:30px">' + salam + ', ' + esc(me.nama.split(' ').slice(0, 2).join(' ')) + '!</div><div class="muted kecil">' + esc(F.hariPanjang(b.hari_ini || F.hariIni())) + '</div>';
       // bottom nav
       var peta = {}; b.menu.forEach(function (m) { peta[m.id] = m; });
@@ -335,7 +341,7 @@
     setFab: function (f) {
       this._fab = f; var b = $('#fab'); if (!b) return;
       if (!f) { b.classList.add('hidden'); return; }
-      b.classList.remove('hidden'); b.innerHTML = ik(f.ikon || 'plus', 'b'); b.setAttribute('aria-label', f.label); b.title = f.label;
+      b.classList.remove('hidden'); b.classList.toggle('komputer', !!f.komputer); b.innerHTML = ik(f.ikon || 'plus', 'b'); b.setAttribute('aria-label', f.label); b.title = f.label;
     },
     laci: function (buka) {
       var desktop = matchMedia('(min-width: 900px)').matches;

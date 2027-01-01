@@ -108,7 +108,7 @@ function buatSimulator(opsi) {
   const ctx = {
     console: opsi.diam ? { log() { }, warn() { }, error() { } } : console,
     Logger: { log: s => { if (opsi.log) opsi.log(s); } },
-    SpreadsheetApp: { openById: () => ss, create: () => ss },
+    SpreadsheetApp: { openById: () => ss, create: () => ss, flush: () => { } },
     CacheService: { getScriptCache: () => Cache },
     PropertiesService: { getScriptProperties: () => Props },
     LockService: { getScriptLock: () => Lock },
@@ -123,7 +123,7 @@ function buatSimulator(opsi) {
   vm.createContext(ctx);
   ['backend/Logika.gs', 'backend/Kode.gs', 'backend/Setup.gs', 'backend/AI.gs', 'backend/Integrasi.gs', 'backend/Supabase.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f }));
 
-  function eks(fn) { hitung.eksekusi++; vm.runInContext('_DB={};_PEND={};_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;_AKSI_KINI="";', ctx); return fn(); }
+  function eks(fn) { hitung.eksekusi++; vm.runInContext('_DB={};_PEND={};_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;_AKSI_KINI="";if(typeof _UBAH!=="undefined"){_UBAH={};_UMUM=false;_BACA=null;}', ctx); return fn(); }
   return {
     ctx, hitung, sheets, props, cache, files,
     post(action, payload, token) { return eks(() => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action, payload, token }) } }).getContent())); },

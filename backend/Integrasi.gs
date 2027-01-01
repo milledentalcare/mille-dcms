@@ -36,6 +36,7 @@ function daftarAksiIntegrasi_() {
 var RAHASIA_BOLEH = /^(GOOGLE_CLIENT_ID|FONNTE_TOKEN|FONNTE_WEBHOOK_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|TELEGRAM_BOT_NAMA|SUPABASE_URL|SUPABASE_KEY|SUPABASE_KUNCI|AI_KEY_AI-\d{3,}|AIU_AI-\d{3,})$/;
 /** Tulis/hapus langsung ke Script Properties (bukan lewat setProp_ yang menolak nama rahasia). Nilai kosong = hapus. */
 function setRahasia_(k, v) {
+  _UMUM = true;                                                            // v2.10.0: kunci/token berubah → semua jawaban dihitung ulang
   if (!RAHASIA_BOLEH.test(k)) throw new Error('Kunci rahasia tidak diizinkan: ' + k);
   if (!_PROP) _PROP = PROPS.getProperties();
   if (v === '' || v === null || v === undefined) { PROPS.deleteProperty(k); delete _PROP[k]; delete _PROP_UBAH[k]; }

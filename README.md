@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.9.0
+# Mille Dental Care Management System (MDCMS) v2.10.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.10.0: beranda dokter, kartu ulang tahun dengan dua pilihan, konfirmasi status di HP, kembali satu langkah, lebih cepat, dan ikon tanpa kotak. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `Supabase.gs`, dan `docs/` berubah.**
 v2.9.0: hari libur klinik, menu Analisis untuk Owner, AI di Analisis, ulang tahun, dan sumber pasien. **`Kode.gs`, `Logika.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.8.0: ganti dokter per tanggal, jadwal hari Minggu, logo baru, tombol cari di HP, dan Master Data tidak berubah saat update. **`Kode.gs`, `Logika.gs`, `Setup.gs`, `Supabase.gs`, dan `docs/` berubah.**
 v2.7.0: uang kas untuk Admin, jumlah tindakan, biaya lab per pasien, BHP, jasa dokter setelah diskon dan lunas, GF per shift, dokter pengganti, menu Jasa Saya, dan status gaji. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
@@ -38,7 +39,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama), v2.9.0 (199, sama) |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama), v2.9.0 (199, sama), v2.10.0 (105, sama). `tests/ukur.js <jumlah catatan>` mengukur data yang dibaca tiap simpan |
 
 ## Pemasangan
 
@@ -97,6 +98,18 @@ Untuk data klinik ini pakai berkas tersebut, bukan `jalankanMigrasiPasien`, yang
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.10.0 (beranda dokter, status, kecepatan)
+
+1. **Beranda:** aksi `dash.beranda`. Dokter hanya menerima `{hari, pasien, ultah}`; peran lain tetap isi `dash.data`. Kata penyemangat ada di `SEMANGAT` (`docs/js/halaman.js`).
+2. **Kembali satu langkah:** aksi `jadwal.mundur` dan `CC.mundurJadwal`. Sengaja terpisah dari `ALUR_JADWAL` supaya tidak menjadi pilihan langkah maju atau dipakai Tanya AI. Terkunci bila kunjungan punya rekam medis, resep, atau tagihan.
+3. **Cache terarah:** tiap jawaban baca membawa `dep` (tabel yang dibaca) dan tiap tulisan membawa `tab` (tabel yang berubah). Perubahan di luar tabel menaikkan versi `umum` dan menyegarkan semuanya. Kode yang menulis Script Property harus lewat `setProp` atau `setRahasia`.
+4. **`Audit_Log` hanya ditambah** (`TABEL_TAMBAH`). Nomor baris berikutnya diingat di cache. Bila salah, database menolak seluruh simpanan, lalu dihitung ulang dan dikirim sekali lagi.
+5. **Cermin Spreadsheet:** `cerminSingkat_` membaca dan membandingkan di luar kunci. Kunci hanya dipegang saat menulis, dan hasil banding dibuang bila versi tabelnya berubah.
+6. **Boot di `localStorage`** (`mdcms_boot`), tanpa data pasien, dihapus saat keluar.
+7. **Ikon** `docs/icons/logo-*.png`. Nama berkas baru supaya Chrome mengenali ikonnya berubah. Nama lama tetap ada dengan gambar yang sudah bersih.
+
+**Upgrade dari v2.9.0:** tempel ulang `Kode.gs`, `Logika.gs`, `Integrasi.gs`, `Supabase.gs` → Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`). Jangan jalankan `setupAppEnvironment`. Tidak ada izin baru dan SQL Supabase tidak diulang.
 
 ## Pembaruan v2.9.0 (hari libur, Analisis, AI, ulang tahun)
 

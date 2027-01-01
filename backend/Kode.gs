@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.9.0';
+var APP_VERSION = '2.10.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -43,7 +43,7 @@ function doPost(e) {
   pastikanSkema_();                                                      // v2.0.0: tab/kolom baru dibuat otomatis setelah kode diperbarui
   if (e && e.parameter && e.parameter.tg) return telegramWebhook_(e);   // v1.3.0: bot Telegram (Integrasi.gs)
   if (e && e.parameter && e.parameter.wa) return waWebhook_(e);         // v1.6.0: WA masuk dari Fonnte (Integrasi.gs)
-  var t0 = Date.now(), req;
+  var t0 = Date.now(), req; _UBAH = {}; _UMUM = false;
   try { req = JSON.parse(e.postData.contents); }
   catch (x) { return json_({ ok: false, error: { code: 'VALIDATION', message: 'Format permintaan tidak valid.' } }); }
   var res;
@@ -59,6 +59,7 @@ function doPost(e) {
       var sesudah = req.payload && req.payload._sesudah;
       if (sesudah) delete req.payload._sesudah;
       res = jalankan_(req);
+      var tulisan = aksi_(req.action); if (res.ok && tulisan && tulisan.tulis) res.tab = lingkupUbah_(req.action, tulisan);   // v2.10.0: tabel yang berubah → layar hanya menyegarkan yang terkait
       if (res.ok && sesudah) res.sesudah = bacaSesudah_(sesudah, res, req.token);
     }
   } catch (err) {
@@ -80,24 +81,36 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function aksi_(nama) { pasangEnv_(); return CC.A[nama]; }
 
 /* ---------------- Cache respons per pengguna (L2) ---------------- */
-var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'pasien.list': 1, 'pasien.get': 1, 'jadwal.list': 1, 'rm.list': 1, 'master.list': 1, 'tim.list': 1, 'audit.list': 1, 'klinik.get': 1,
+var CACHE_AKSI = { 'auth.boot': 1, 'dash.data': 1, 'dash.beranda': 1, 'pasien.list': 1, 'pasien.get': 1, 'jadwal.list': 1, 'rm.list': 1, 'master.list': 1, 'tim.list': 1, 'audit.list': 1, 'klinik.get': 1,
   'kasir.list': 1, 'kasir.notif': 1, 'metode.list': 1, 'wa.data': 1, 'inv.list': 1, 'resep.list': 1, 'lap.data': 1,
   'bdh.ringkas': 1, 'bdh.fee': 1, 'bdh.gaji': 1, 'bdh.pengeluaran': 1, 'bdh.pemasukan': 1, 'bdh.aturan': 1, 'bdh.shift': 1, 'bdh.lab': 1, 'jasa.saya': 1, 'praktik.data': 1, 'praktik.minggu': 1, 'praktik.libur': 1, 'analisis.ringkas': 1, 'analisis.pasien': 1, 'analisis.saran': 1, 'praktik.notif': 1, 'kas.list': 1, 'ai.status': 1, 'resv.opsi': 1, 'resv.slot': 1, 'resv.list': 1 };
+/* v2.10.0: satu simpan hanya menghanguskan jawaban yang memang membaca tabel yang berubah.
+   Tiap jawaban disimpan bersama daftar tabel yang dibacanya (dep) dan nomor versi tabel itu; dipakai lagi hanya bila SEMUA nomornya masih sama.
+   'umum' = perubahan di luar tabel (kunci, token, mode) → semua jawaban dihitung ulang seperti dulu. */
+var _BACA = null, _UBAH = {}, _UMUM = false;
+function versiDep_(dep) { return dep.map(function (t) { return versi_('tab_' + t); }).join('.') + '.' + versi_('umum'); }
 function jalankan_(req) {
   pasangEnv_(); _AKSI_KINI = String(req.action || '');
-  var a = CC.A[req.action], p = req.payload || {}, kunci = null, sesi = {};
-  if (a && !a.tulis && CACHE_AKSI[req.action] && !p._fresh) {
+  var a = CC.A[req.action], p = req.payload || {}, kunci = null, sesi = {}, baca = !!a && !a.tulis;
+  if (baca && CACHE_AKSI[req.action] && !p._fresh) {
     var uid = 'publik';
     if (!a.publik) { var u = CC.verifikasiToken(req.token, sesi); if (!u) return CC.handle(req); uid = u.u; }
-    kunci = 'r_' + versi_('data') + '_' + uid + '_' + req.action + '_' + hashPendek_(JSON.stringify(p));
+    kunci = 'r_' + uid + '_' + req.action + '_' + hashPendek_(JSON.stringify(p));
     var hit = CacheX.get(kunci);
-    if (hit) { hit.cached = true; if (sesi.tokenBaru) hit.tokenBaru = sesi.tokenBaru; return hit; }
+    if (hit && hit.sidik === versiDep_(hit.res.dep)) { hit.res.cached = true; if (sesi.tokenBaru) hit.res.tokenBaru = sesi.tokenBaru; return hit.res; }
   }
   if (p._fresh) { delete p._fresh; }
-  var res = CC.handle(req);
-  if (kunci && res.ok) { var s = {}; Object.keys(res).forEach(function (k) { if (k !== 'tokenBaru') s[k] = res[k]; }); CacheX.put(kunci, s, 300); }
+  if (baca) _BACA = { Pengguna: 1 };                                       // akun & peran selalu ikut menentukan isi jawaban
+  var res; try { res = CC.handle(req); } finally { var dep = _BACA; _BACA = null; }
+  if (baca && res.ok) res.dep = Object.keys(dep).sort();
+  if (kunci && res.ok) { var s = {}; Object.keys(res).forEach(function (k) { if (k !== 'tokenBaru') s[k] = res[k]; }); CacheX.put(kunci, { sidik: versiDep_(res.dep), res: s }, 300); }
   if (Object.keys(_PEND).length || Object.keys(_PROP_UBAH).length) kunciDanFlush_();     // aksi tanpa kunci yang mencatat sesuatu
   return res;
+}
+/* Tabel yang berubah selama satu permintaan; '*' = bisa memengaruhi layar mana pun */
+function lingkupUbah_(nama, a) {
+  var t = Object.keys(_UBAH), isi = t.filter(function (x) { return x !== 'Audit_Log'; });
+  return _UMUM || !isi.length || (a.tanpaKunci && !/^(resv|inbox)\./.test(nama)) ? '*' : t;
 }
 function kunciDanFlush_() { var l = LockService.getScriptLock(); if (!l.tryLock(15000)) return; try { flush_(); } finally { l.releaseLock(); } }
 function hashPendek_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s)).slice(0, 16); }
@@ -139,7 +152,11 @@ var CacheX = {
 var _VERS = null, _AKSI_KINI = '';
 function versi_(lingkup) {
   if (!_VERS) { var raw = CacheService.getScriptCache().get('vers'); _VERS = raw ? JSON.parse(raw) : {}; }
-  if (!_VERS[lingkup]) { _VERS[lingkup] = Utilities.getUuid().slice(0, 8); CacheService.getScriptCache().put('vers', JSON.stringify(_VERS), 21600); }
+  if (!_VERS[lingkup]) {                                                   // nomor baru digabung ke daftar terkini, supaya tidak menimpa nomor yang baru dinaikkan eksekusi lain
+    var c = CacheService.getScriptCache(), kini = JSON.parse(c.get('vers') || '{}');
+    if (!kini[lingkup]) { kini[lingkup] = Utilities.getUuid().slice(0, 8); c.put('vers', JSON.stringify(kini), 21600); }
+    _VERS[lingkup] = kini[lingkup];
+  }
   return _VERS[lingkup];
 }
 function naikkanVersi_(lingkup) {
@@ -148,7 +165,7 @@ function naikkanVersi_(lingkup) {
   c.put('vers', JSON.stringify(_VERS), 21600);
 }
 /** Jalankan manual setelah mengedit langsung di Google Sheets. */
-function bersihkanCache() { CacheService.getScriptCache().remove('vers'); _VERS = null; Logger.log('✅ Cache dibersihkan. Data Sheets terbaru akan dipakai.'); }
+function bersihkanCache() { CacheService.getScriptCache().removeAll(['vers', 'akhir_Audit_Log', 'kepala_Audit_Log']); _VERS = null; Logger.log('✅ Cache dibersihkan. Data Sheets terbaru akan dipakai.'); }
 
 /* ---------------- Mesin DB: tabel di memori + unit-of-work + L1 write-through ---------------- */
 var _SS = null, _DB = {}, _PEND = {};
@@ -160,7 +177,13 @@ function keString_(v) {
   return v;
 }
 function muatTabel_(t) {
+  if (_BACA) _BACA[t] = 1;
   if (_DB[t]) return _DB[t];
+  var d = muatTabelBaru_(t), p = _PEND[t];
+  if (p && p.buta) { d.n0 = d.rows.length; p.tambah.forEach(function (r) { d.rows.push(r); }); d.idx = null; p.buta = false; }   // catatan yang tadi ditambahkan tanpa memuat tabelnya
+  return d;
+}
+function muatTabelBaru_(t) {
   var key = 't_' + t + '_' + versi_('tab_' + t), hit = CacheX.get(key);
   if (hit) { _DB[t] = { head: hit.head, rows: hit.rows, n0: hit.rows.length, idx: null }; return _DB[t]; }
   if (modeSupabase_()) return sbMuat_(t);                                // v2.4.0: Supabase.gs
@@ -184,10 +207,23 @@ function sel_(v) {
   if (typeof v === 'string' && v.length > 49000) v = v.slice(0, 49000);
   return v;
 }
+/* v2.10.0: catatan aktivitas hanya pernah DITAMBAH. Dulu tiap simpan memuat dan menulis ulang seluruh isinya;
+   sekarang barisnya langsung ditambahkan di akhir. Nomor baris berikutnya (mode Supabase) diingat di cache. */
+var TABEL_TAMBAH = { Audit_Log: 1 };
+/** Judul kolom tabel yang hanya ditambah, diingat 1 jam. Dibaca ulang bila ada kolom yang belum tercatat. */
+function kepala_(t, sh) {
+  var c = CacheService.getScriptCache(), h = JSON.parse(c.get('kepala_' + t) || 'null');
+  if (!h || CC.SKEMA[t].some(function (k) { return h.indexOf(k) < 0; })) { h = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String); c.put('kepala_' + t, JSON.stringify(h), 3600); }
+  return h;
+}
+function barisAkhir_(t, n) { var c = CacheService.getScriptCache(), k = 'akhir_' + t; if (n === undefined) { var v = c.get(k); return v === null ? null : Number(v); } if (n === null) c.remove(k); else c.put(k, String(n), 21600); return n; }
 var DB = {
   all: function (t) { return muatTabel_(t).rows.filter(function (r) { return !r.__kosong; }); },
   get: function (t, id) { var i = indeks_(t)[id]; return i === undefined ? null : muatTabel_(t).rows[i]; },
-  insert: function (t, rows) { var d = muatTabel_(t), p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {} }; rows.forEach(function (r) { d.rows.push(r); p.tambah.push(r); }); },
+  insert: function (t, rows) {
+    if (TABEL_TAMBAH[t] && !_DB[t]) { var b = _PEND[t] = _PEND[t] || { tambah: [], ubah: {}, buta: true }; rows.forEach(function (r) { b.tambah.push(r); }); return; }
+    var d = muatTabel_(t), p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {} }; rows.forEach(function (r) { d.rows.push(r); p.tambah.push(r); });
+  },
   update: function (t, id, patch) {
     var d = muatTabel_(t), i = indeks_(t)[id]; if (i === undefined) throw new Error('Baris ' + id + ' tidak ada di ' + t + '.');
     Object.keys(patch).forEach(function (k) { d.rows[i][k] = patch[k]; });
@@ -206,7 +242,9 @@ function flush_() {
   var ubahTab = [];
   if (modeSupabase_()) ubahTab = sbFlush_() || [];                       // v2.4.0: satu transaksi di Supabase; tab Sheets menyusul lewat cermin
   else Object.keys(_PEND).forEach(function (t) {
-    var p = _PEND[t], d = _DB[t], sh = sheet_(t), head = d.head;
+    var p = _PEND[t], sh = sheet_(t), d = _DB[t];
+    if (p.buta) d = { head: kepala_(t, sh), n0: Math.max(0, sh.getLastRow() - 1), rows: [] };
+    var head = d.head;
     var baris = function (r) { return head.map(function (c) { return c ? sel_(r[c]) : ''; }); };
     var idx = Object.keys(p.ubah).map(Number).sort(function (a, b) { return a - b; }), i = 0;
     while (i < idx.length) {
@@ -219,13 +257,14 @@ function flush_() {
       var mulai = d.n0 + 2, perlu = mulai + p.tambah.length - 1, maks = sh.getMaxRows();
       if (perlu > maks) sh.insertRowsAfter(maks, perlu - maks + 500);
       sh.getRange(mulai, 1, p.tambah.length, head.length).setValues(p.tambah.map(baris));
-      d.n0 = d.rows.length;
+      if (!p.buta) d.n0 = d.rows.length;
     }
     if (p.tambah.length || idx.length) ubahTab.push(t);
   });
   if (ubahTab.length) {
-    naikkanVersi_(ubahTab.map(function (t) { return 'tab_' + t; }).concat(['data']));
-    ubahTab.forEach(function (t) { var d = _DB[t]; CacheX.put('t_' + t + '_' + versi_('tab_' + t), { head: d.head, rows: d.rows }, 3600); });
+    var umum = _UMUM || Object.keys(_PROP_UBAH).length > 0 || (ubahTab.length === 1 && ubahTab[0] === 'Audit_Log'); if (umum) _UMUM = true;   // yang berubah bukan (hanya) isi tabel
+    naikkanVersi_(ubahTab.map(function (t) { return 'tab_' + t; }).concat(umum ? ['umum'] : []));
+    ubahTab.forEach(function (t) { _UBAH[t] = 1; var d = _DB[t]; if (d) CacheX.put('t_' + t + '_' + versi_('tab_' + t), { head: d.head, rows: d.rows }, 3600); });
   }
   _PEND = {};
   flushProp_();
@@ -317,6 +356,14 @@ function pasangEnv_() {
   if (!CC._integrasi) daftarAksiIntegrasi_();                          // v1.3.0: aksi ai.* & integrasi.* (Integrasi.gs, AI.gs)
   if (CC.env && CC.env.server) return;
   CC.env = {
+    /* v2.10.0: hasil hitungan dari tabel besar diingat selama tabelnya tidak berubah. Hanya untuk aksi baca. */
+    ingat: function (nama, tabel, fn) {
+      if (!_BACA) return fn();
+      tabel.forEach(function (t) { _BACA[t] = 1; });
+      var k = 'i_' + nama + '_' + hashPendek_(tabel.map(function (t) { return versi_('tab_' + t); }).join('.')), h = CacheX.get(k);
+      if (!h) { h = fn(); CacheX.put(k, h, 3600); }
+      return h;
+    },
     server: true,
     db: DB,
     now: function () { return new Date(); },

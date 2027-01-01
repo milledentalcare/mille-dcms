@@ -29,6 +29,7 @@
     inisial: function (n) { return String(n || '?').replace(/^(drg\.|dr\.|sr\.|hj\.|h\.)\s*/i, '').replace(/[^A-Za-z\s]/g, '').split(/\s+/).filter(Boolean).map(function (x) { return x.charAt(0); }).slice(0, 2).join('').toUpperCase(); },
     wa: function (w) { w = String(w || ''); return w ? '+' + w.slice(0, 2) + ' ' + w.slice(2, 5) + '-' + w.slice(5, 9) + '-' + w.slice(9) : '-'; },
     hariIni: function () { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()); },
+    salam: function () { var jam = +F.jamKini().slice(0, 2); return jam < 11 ? 'Selamat pagi' : jam < 15 ? 'Selamat siang' : jam < 18 ? 'Selamat sore' : 'Selamat malam'; },
     jamKini: function () { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); },
     tambahHari: function (t, n) { var d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   };
@@ -45,7 +46,7 @@
   /* ---------------- Klien API ---------------- */
   var BACA = {};
   function aksiBaca(s) { s.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-  aksiBaca('auth.boot dash.data pasien.list pasien.cari pasien.get rm.list jadwal.list master.list tim.list klinik.get audit.list berkas.ambil modul.status kasir.notif resep.list');
+  aksiBaca('auth.boot dash.data dash.beranda pasien.list pasien.cari pasien.get rm.list jadwal.list master.list tim.list klinik.get audit.list berkas.ambil modul.status kasir.notif resep.list');
   function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
   ApiError.prototype = Object.create(Error.prototype);
 
@@ -65,7 +66,7 @@
           if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login') Sesi.berakhir(er.message);
           throw new ApiError(er.code, er.message, er.fields);
         }
-        if (!BACA[action] && action !== 'batch' && !o.tanpaSegar) Data.setelahTulis(o.sesudah, res.sesudah);   // tanpaSegar: tulisan yang tidak mengubah data layar (preferensi, log WA)
+        if (!BACA[action] && action !== 'batch' && !o.tanpaSegar) Data.setelahTulis(o.sesudah, res.sesudah, res.tab);   // tanpaSegar: tulisan yang tidak mengubah data layar (preferensi, log WA)
         return o.lengkap ? res : res.data;
       }, function (err) {
         if (!o.diam) Muat.selesai();
@@ -125,11 +126,12 @@
       var self = this, ep = this.epoch;
       if (this.inflight[k]) return this.inflight[k];
       var pp = segarkan ? Object.assign({ _fresh: true }, p || {}) : p;
-      var pr = this._antre(a, pp, latar).then(function (d) {
+      var pr = this._antre(a, pp, latar).then(function (x) {
+        var d = x.d;
         if (self.inflight[k] === pr) delete self.inflight[k];
         if (ep !== self.epoch) return self.inflight[k] || (latar ? d : self._jaringan(a, p, k, latar));     // ada simpan di tengah jalan: pakai data terbaru
         var lama = self.c[k], h = hashData(d);
-        self.c[k] = { d: d, t: Date.now(), h: h, u: lama ? lama.u : 0 };
+        self.c[k] = { d: d, t: Date.now(), h: h, u: lama ? lama.u : 0, dep: x.dep };
         self.simpanSesi();
         if (latar && lama && lama.h !== h && self.dipakai[k]) Router.segarkanDiam();
         return d;
@@ -147,24 +149,27 @@
       var q = this.antre; this.antre = null;
       while (q && q.length) {
         var paket = q.splice(0, 10);
-        if (paket.length === 1) { var j = paket[0]; API.panggil(j.a, j.p, { diam: j.diam }).then(j.ok, j.gagal); continue; }
+        if (paket.length === 1) { var j = paket[0]; (function (j) { API.panggil(j.a, j.p, { diam: j.diam, lengkap: true }).then(function (r) { j.ok({ d: r.data, dep: r.dep }); }, j.gagal); })(j); continue; }
         (function (paket) {
           API.panggil('batch', { calls: paket.map(function (j) { return { action: j.a, payload: j.p }; }) }, { diam: paket.every(function (j) { return j.diam; }) })
             .then(function (hasil) {
               paket.forEach(function (j, i) {
                 var r = hasil[i] || {};
                 if (r.tokenBaru) { API.token = r.tokenBaru; Sesi.simpanToken(r.tokenBaru); }
-                if (r.ok) j.ok(r.data);
+                if (r.ok) j.ok({ d: r.data, dep: r.dep });
                 else { if (r.error && r.error.code === 'AUTH_REQUIRED') Sesi.berakhir(r.error.message); j.gagal(new ApiError((r.error || {}).code, (r.error || {}).message)); }
               });
             }, function (er) { paket.forEach(function (j) { j.gagal(er); }); });
         })(paket);
       }
     },
-    setelahTulis: function (minta, hasil) {
+    /* v2.10.0: tab = tabel yang berubah (dari server), dep = tabel yang dibaca tiap layar. Hanya layar yang beririsan yang disegarkan.
+       Salah satunya tidak diketahui → semua disegarkan seperti sebelumnya. */
+    setelahTulis: function (minta, hasil, tab) {
+      var kena = function (e) { return !Array.isArray(tab) || !e.dep || e.dep.some(function (t) { return tab.indexOf(t) >= 0; }); };
       this.epoch++; this.inflight = {}; var c = this.c, self = this, ep = this.epoch;
-      Object.keys(c).forEach(function (k) { c[k].basi = true; c[k].tulis = true; });
-      (hasil || []).forEach(function (r, i) { var q = minta && minta[i]; if (r && r.ok && q) self.c[self.kunci(q[0], q[1])] = { d: r.data, t: Date.now(), h: hashData(r.data), u: Date.now() }; });
+      Object.keys(c).forEach(function (k) { if (kena(c[k])) { c[k].basi = true; c[k].tulis = true; } });
+      (hasil || []).forEach(function (r, i) { var q = minta && minta[i]; if (r && r.ok && q) self.c[self.kunci(q[0], q[1])] = { d: r.data, t: Date.now(), h: hashData(r.data), u: Date.now(), dep: r.dep }; });
       /* v2.0.0: data yang baru-baru ini dibuka diambil ulang di latar dalam SATU batch → menu berikutnya sudah segar */
       clearTimeout(this._tSegar);
       this._tSegar = setTimeout(function () {
@@ -183,20 +188,22 @@
     pulihkanSesi: function () { try { var o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid) || '{}'); Object.keys(o).forEach(function (k) { o[k].basi = true; Data.c[k] = o[k]; }); } catch (e) { } }
   };
   /* v2.8.0: logo klinik. Unggahan di Profil Klinik (mulai v2.8.0) didahulukan, selain itu logo bawaan aplikasi. */
-  W.logoKlinik = function (k) { return (k && k.logo) || new URL('./icons/mille-192.png', document.baseURI).href; };
+  W.logoKlinik = function (k) { return (k && k.logo) || new URL('./icons/logo-192.png', document.baseURI).href; };
   function Q(a, p, o) { return Data.ambil(a, p, o); }
   function T(a, p, o) { return API.panggil(a, p, o); }
 
   /* ---------------- Sesi ---------------- */
-  var KS = 'mdcms_sesi';
+  var KS = 'mdcms_sesi', KB = 'mdcms_boot';
   var Sesi = {
     uid: '', me: null, boot: null,
     muat: function () { try { var s = JSON.parse(localStorage.getItem(KS) || 'null'); if (s && s.token) { API.token = s.token; this.me = s.me; this.uid = s.me.id; return true; } } catch (e) { } return false; },
     simpan: function (token, me) { API.token = token; this.me = me; this.uid = me.id; try { localStorage.setItem(KS, JSON.stringify({ token: token, me: me })); } catch (e) { } },
     simpanToken: function (t) { API.token = t; if (this.me) this.simpan(t, this.me); },
-    terapkanBoot: function (b) { this.boot = b; this.me = b.me; try { sessionStorage.setItem('boot_' + this.uid, JSON.stringify(b)); localStorage.setItem('mdcms_klinik', JSON.stringify(b.klinik)); } catch (e) { } },
-    bootTersimpan: function () { try { return JSON.parse(sessionStorage.getItem('boot_' + this.uid) || 'null'); } catch (e) { return null; } },
-    hapus: function () { Data.hapusSemua(); try { localStorage.removeItem(KS); sessionStorage.removeItem('boot_' + this.uid); } catch (e) { } API.token = ''; this.me = null; this.boot = null; this.uid = ''; W.HST = {}; },
+    /* v2.10.0: menu, profil klinik, dan pilihan Master Data diingat di perangkat (bukan hanya selama tab terbuka) supaya menu langsung tampil
+       saat aplikasi dibuka lagi. Data pasien TIDAK ikut disimpan di sini. Dihapus saat keluar atau sesi berakhir; versi lain tidak dipakai. */
+    terapkanBoot: function (b) { this.boot = b; this.me = b.me; try { localStorage.setItem(KB, JSON.stringify({ v: W.CC && CC.VERSI, uid: this.uid, b: b })); localStorage.setItem('mdcms_klinik', JSON.stringify(b.klinik)); } catch (e) { } },
+    bootTersimpan: function () { try { var x = JSON.parse(localStorage.getItem(KB) || 'null'); return x && x.uid === this.uid && x.v === (W.CC && CC.VERSI) ? (x.b.hari_ini === F.hariIni() ? x.b : Object.assign(x.b, { hari_ini: F.hariIni(), bertugas: [], badge: {} })) : null; } catch (e) { return null; } },
+    hapus: function () { Data.hapusSemua(); try { localStorage.removeItem(KS); localStorage.removeItem(KB); sessionStorage.removeItem('boot_' + this.uid); } catch (e) { } API.token = ''; this.me = null; this.boot = null; this.uid = ''; W.HST = {}; },
     berakhir: function (pesan) { if (!this.me) return; this.hapus(); if (W.Shell) Shell.keLogin(pesan || 'Sesi berakhir. Silakan masuk lagi.'); },
     punya: function (peran) { return this.me && (Array.isArray(peran) ? peran.indexOf(this.me.peran) >= 0 : this.me.peran === peran); }
   };

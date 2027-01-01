@@ -126,7 +126,7 @@ function update(mode) {                                                         
   if (t) tulis('remove', 'Master_Tindakan', t.id); if (l) tulis('remove', 'Master_Lain', l.id); if (mt) tulis('remove', 'Metode_Bayar', mt.id);
   tulis('insert', 'Master_Tindakan', [{ id: 'TDK-SENDIRI-' + mode, nama: 'Perawatan buatan klinik', kategori_id: 'KAT-UMUM', tarif: '123000', aktif: 'Ya' }]); tulis('insert', 'Master_Lain', [{ id: 'LN-KASIR-' + mode, grup: 'jabatan', nama: 'Kasir', urutan: '99', aktif: 'Ya' }]);
   S.jalankan('bersihkanCache'); const sebelum = fotoMaster(), psn = semua('Pasien').length;
-  S.props.SKEMA_VERSI = '2.7.0'; delete S.props.DATA_AWAL; S.jalankan('bersihkanCache'); P('dash.data'); cek('versi naik otomatis', S.props.SKEMA_VERSI === '2.9.0'); cek('Master Data sama persis sesudah update', fotoMaster() === sebelum, beda(sebelum));
+  S.props.SKEMA_VERSI = '2.7.0'; delete S.props.DATA_AWAL; S.jalankan('bersihkanCache'); P('dash.data'); cek('versi naik otomatis', S.props.SKEMA_VERSI === '2.10.0'); cek('Master Data sama persis sesudah update', fotoMaster() === sebelum, beda(sebelum));
   S.jalankan('setupAppEnvironment'); S.jalankan('bersihkanCache'); cek('setupAppEnvironment dijalankan: Master Data tetap sama persis', fotoMaster() === sebelum && semua('Pasien').length === psn);
   S.jalankan('setupAppEnvironment'); S.jalankan('sinkronSkema'); cek('dijalankan berulang + sinkronSkema: tetap sama', fotoMaster() === sebelum);
 }

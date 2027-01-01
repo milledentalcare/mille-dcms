@@ -26,7 +26,7 @@ const skrip = js => '<script>\n' + js.replace(/<\/script/gi, '<\\/script') + '\n
 // Pastikan docs/ segar (logika.js, reservasi/index.html, cek sintaks)
 execFileSync(process.execPath, [path.join(__dirname, 'build.js')], { stdio: 'inherit' });
 
-const ikon192 = 'data:image/png;base64,' + fs.readFileSync(path.join(DOCS, 'icons', 'icon-192.png')).toString('base64');
+const ikon192 = 'data:image/png;base64,' + fs.readFileSync(path.join(DOCS, 'icons', 'mille-192.png')).toString('base64');
 const logikaJs = baca(path.join(DOCS, 'js', 'logika.js'));
 const demoJs = baca(path.join(DOCS, 'js', 'demo.js'));
 const appCss = baca(path.join(DOCS, 'css', 'app.css'));
@@ -36,8 +36,9 @@ function rakitStaf(tujuan, demoResvUrl) {
   // Hapus link PWA / preconnect GAS yang tidak dipakai di demo mandiri
   h = h.replace(/\s*<link rel="(manifest|apple-touch-icon|preload|modulepreload)"[^>]*>/g, '');
   h = h.replace(/\s*<link rel="preconnect" href="https:\/\/script\.google\.com"[^>]*>/g, '');
-  // Tanam ikon & CSS
+  // Tanam ikon & CSS (termasuk logo awal di #app)
   h = h.replace(/(<link rel="icon"[^>]*href=")[^"]+(")/, '$1' + ikon192 + '$2');
+  h = h.replace(/src="\.\/icons\/mille-192\.png"/g, 'src="' + ikon192 + '"');
   h = h.replace(/<link rel="stylesheet" href="\.\/css\/app\.css[^"]*"[^>]*>/, () => '<style>\n' + appCss + '\n</style>');
   h = h.replace(/(<title>[^<]*)(<\/title>)/, '$1 (Demo)$2');
 
@@ -49,7 +50,7 @@ function rakitStaf(tujuan, demoResvUrl) {
   h = h.replace(/\s*<script src="\.\/[^"]+"[^>]*><\/script>/g, '');
 
   // Rakit blok skrip tertanam
-  let blok = skrip('window.CONFIG = ' + JSON.stringify({ GAS_API_URL: '', DEMO: true, DEMO_RESV_URL: demoResvUrl }) + ';');
+  let blok = skrip('window.CONFIG = ' + JSON.stringify({ GAS_API_URL: '', DEMO: true, DEMO_RESV_URL: demoResvUrl, LOGO_DATA: ikon192 }) + ';');
   for (const s of srcs) {
     if (s === 'js/config.js') continue;
     blok += skrip(baca(path.join(DOCS, s)));
@@ -65,10 +66,11 @@ function rakitReservasi(tujuan, demoStafUrl) {
   let h = baca(path.join(DOCS, 'reservasi', 'index.html'));
   h = h.replace(/\s*<link rel="preconnect" href="https:\/\/script\.google[^>]*>/g, '');
   h = h.replace(/(<link rel="icon"[^>]*href=")[^"]+(")/, '$1' + ikon192 + '$2');
+  h = h.replace(/src="\.\.\/icons\/mille-192\.png"/g, 'src="' + ikon192 + '"');
   h = h.replace(/(<title>[^<]*)(<\/title>)/, '$1 (Demo)$2');
   h = h.replace(
     /<script id="cfg"[^>]*><\/script>/,
-    skrip('window.CONFIG = ' + JSON.stringify({ GAS_API_URL: '', DEMO: true, DEMO_STAF_URL: demoStafUrl }) + ';').trim()
+    skrip('window.CONFIG = ' + JSON.stringify({ GAS_API_URL: '', DEMO: true, DEMO_STAF_URL: demoStafUrl, LOGO_DATA: ikon192 }) + ';').trim()
   );
   // Tanam logika.js + demo.js tepat sebelum skrip reservasi utama
   const sisip = skrip(logikaJs) + skrip(demoJs);

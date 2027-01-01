@@ -127,7 +127,7 @@
 
   /* ---------------- Kerangka layar ---------------- */
   function kepala() {
-    var k = (opsi && opsi.klinik) || { nama: 'Mille Dental Care' }, logo = /^(https:|data:image)/.test(k.logo || '') ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : '<img src="../icons/mille-192.png" alt="">';
+    var k = (opsi && opsi.klinik) || { nama: 'Mille Dental Care' }, logo = /^(https:|data:image)/.test(k.logo || '') ? '<img src="' + esc(k.logo) + '" alt="" referrerpolicy="no-referrer">' : '<img src="../icons/logo-192.png" alt="">';
     return '<header class="kepala"><div class="logo">' + logo + '</div><div><b>' + esc(k.nama) + '</b><span>Reservasi kunjungan</span></div></header>';
   }
   function layar(isi, kaki) {
