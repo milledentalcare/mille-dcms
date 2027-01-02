@@ -50,11 +50,25 @@
   function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
   ApiError.prototype = Object.create(Error.prototype);
 
+  /* v2.11.0: kunci PC klinik yang didaftarkan Owner. Milik peramban ini, bukan akun, jadi tidak ikut terhapus saat keluar. Yang memutuskan boleh atau tidak tetap server. */
+  var KP = 'mdcms_perangkat';
+  var Perangkat = {
+    kunci: function () { try { return localStorage.getItem(KP) || ''; } catch (e) { return ''; } },
+    simpan: function (k) { try { k ? localStorage.setItem(KP, k) : localStorage.removeItem(KP); return this.kunci() === (k || ''); } catch (e) { return false; } },
+    hp: function () { var u = navigator.userAgent; return /Android|iPhone|iPad|iPod|Mobile/i.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1); },
+    info: function () {
+      var u = navigator.userAgent, b = /Edg/.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser',
+        s = /Android/.test(u) ? 'Android' : /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Windows/.test(u) ? 'Windows' : /Macintosh/.test(u) ? 'Mac' : /CrOS/.test(u) ? 'ChromeOS' : 'Linux';
+      return b + ' · ' + s;
+    }
+  };
+
   var API = {
     token: '', putus: false, lastMs: 0,
     panggil: function (action, payload, o) {
       o = o || {};
-      var self = this, req = { action: action, token: this.token, payload: payload || {} };
+      var self = this, req = { action: action, token: this.token, payload: payload || {} }, pk = Perangkat.kunci();
+      if (pk) req.perangkat = pk;
       if (o.sesudah) req.payload._sesudah = o.sesudah;
       if (!o.diam) Muat.mulai();
       return this._kirim(req, o, 0).then(function (res) {
@@ -428,5 +442,5 @@
   }, true);
 
   W.MD = { $: $, $$: $$, esc: esc, ik: ik, F: F, avatar: avatar, debounce: debounce, jeda: jeda, hashData: hashData, ambilForm: ambilForm, isiForm: isiForm, tampilGalat: tampilGalat, kompres: kompres, pilihBerkas: pilihBerkas, ApiError: ApiError };
-  W.API = API; W.Data = Data; W.Q = Q; W.T = T; W.Sesi = Sesi; W.Router = Router; W.Halaman = Halaman; W.UI = UI; W.Muat = Muat; W.aksiBaca = aksiBaca;
+  W.Perangkat = Perangkat; W.API = API; W.Data = Data; W.Q = Q; W.T = T; W.Sesi = Sesi; W.Router = Router; W.Halaman = Halaman; W.UI = UI; W.Muat = Muat; W.aksiBaca = aksiBaca;
 })(window);

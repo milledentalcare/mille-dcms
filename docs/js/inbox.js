@@ -156,6 +156,7 @@
     $$('[data-resv-kartu="' + r.id + '"] .resv-tombol').forEach(function (e) { e.outerHTML = kakiKartu(r); });        // tanggapan seketika, sebelum server menjawab
     return T(aksi, Object.assign({ id: r.id, app_url: alamatApp() }, isi || {}), { sesudah: SEGAR, diam: true }).then(function (h) {
       delete PROSES[r.id]; segarkanLayar(); selesaiOnline(r, h, judul);
+      if (h.belum_masuk && h.belum_masuk.length) UI.toast('Data baru dari pasien belum disimpan: ' + h.belum_masuk.join(', ') + '. Lengkapi dari PC klinik.', 'info', { label: 'Buka data', fn: function () { Router.ke('#/pasien/' + h.pasien_id); } });       // v2.11.0
     }, function (er) {
       delete PROSES[r.id]; segarkanLayar();
       if (er.code === 'PILIH_PASIEN') return pilihOnline(r, (er.fields && er.fields.kandidat) || [], isi);

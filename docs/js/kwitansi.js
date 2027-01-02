@@ -208,7 +208,7 @@
     }
     function tanyaNomor() {
       UI.sheet({
-        judul: 'Nomor WhatsApp pasien', isi: '<form class="tumpuk" onsubmit="return false"><div class="field"><label>Nomor WhatsApp ' + esc(k.pasien) + '</label><input class="in" name="nomor" inputmode="tel" placeholder="0812xxxxxxx" autofocus><div class="bantu">Nomor ini sekaligus disimpan ke data pasien.</div></div></form>',
+        judul: 'Nomor WhatsApp pasien', isi: '<form class="tumpuk" onsubmit="return false"><div class="field"><label>Nomor WhatsApp ' + esc(k.pasien) + '</label><input class="in" name="nomor" inputmode="tel" placeholder="0812xxxxxxx" autofocus><div class="bantu">' + (Sesi.me && Sesi.me.peran === 'admin' ? 'Nomor ini disimpan ke data pasien bila dikirim dari PC klinik yang terdaftar.' : 'Nomor ini sekaligus disimpan ke data pasien.') + '</div></div></form>',
         tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Kirim', ikon: 'message-circle', kelas: 'hijau', aksi: function (api) {
           var n = M.ambilForm(api.body).nomor.replace(/[^\d]/g, '').replace(/^0/, '62').replace(/^8/, '628');
           if (!/^62\d{8,13}$/.test(n)) { M.tampilGalat(api.body, { nomor: 'Contoh 0812xxxxxxx' }); return; }

@@ -15,7 +15,7 @@ const tulis = (p, s) => fs.writeFileSync(path.join(R, p), s);
 const logika = baca('shared/logika.js');
 const VERSI = (logika.match(/CC\.VERSI = '([^']+)'/) || [])[1];
 // Versi aset frontend. Rilis yang hanya mengubah tampilan menaikkan nomor ini saja; logika & backend tetap memakai VERSI.
-const VERSI_ASET = '2.10.0';
+const VERSI_ASET = '2.11.0';
 const kepala = '/* SALINAN OTOMATIS dari shared/logika.js — JANGAN DIEDIT. Jalankan: node tools/build.js */\n';
 tulis('backend/Logika.gs', kepala + logika);
 tulis('docs/js/logika.js', kepala + logika);
@@ -26,7 +26,7 @@ const IKON = ('layout-dashboard calendar users file-heart receipt credit-card me
   'triangle-alert circle-alert circle-check check phone pencil trash-2 archive archive-restore upload download camera image paperclip file-text ' +
   'clock calendar-check calendar-plus user-plus user-round stethoscope pill package-x more-horizontal more-vertical grid-2x2 list kanban ' +
   'arrow-right arrow-left move-right refresh-cw filter history sparkles shield-check key-round lock wifi-off loader-circle copy external-link ' +
-  'smartphone hospital hand-coins wallet file-spreadsheet palette toggle-left toggle-right circle-dot users-round badge-check scroll-text package-check printer send banknote trending-up trending-down arrow-down-to-line arrow-up-from-line qr-code minus rotate-ccw settings-2 bell-off ban list-checks calendar-clock plug bot log-in link-2 tooth map-pin').split(/\s+/).filter(Boolean);
+  'smartphone hospital hand-coins wallet file-spreadsheet palette toggle-left toggle-right circle-dot users-round badge-check scroll-text package-check printer send banknote trending-up trending-down arrow-down-to-line arrow-up-from-line qr-code minus rotate-ccw settings-2 bell-off ban list-checks calendar-clock plug bot log-in link-2 tooth map-pin monitor').split(/\s+/).filter(Boolean);
 const iArg = process.argv.indexOf('--ikon');
 const dirIkon = iArg > 0 ? process.argv[iArg + 1] : '/tmp/lucide/package/icons';
 if (fs.existsSync(dirIkon)) {

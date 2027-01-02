@@ -14,7 +14,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 (function (CC) {
   'use strict';
 
-  CC.VERSI = '2.10.0';
+  CC.VERSI = '2.11.0';
   CC.A = {};             // registry aksi: { roles, tulis, publik, tanpaKunci, fn(ctx, p) }
 
   /* ---------------- KONSTANTA ---------------- */
@@ -90,7 +90,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     Pemasukan_Lain: ['id', 'tanggal', 'kategori', 'nominal', 'keterangan', 'dicatat_oleh', 'oleh_id', 'dibuat', 'nota'],   // v1.9.0: pemasukan selain pembayaran pasien
     /* v2.7.0 (F24): perubahan shift praktik (pengganti / kosong / tambahan) dan rincian jasa yang sudah dikirim ke dokter */
     Shift_Jasa: ['id', 'tanggal', 'shift', 'dokter_id', 'status', 'pengganti_id', 'catatan', 'dicatat_oleh', 'diubah'],
-    Jasa_Kirim: ['id', 'periode', 'dokter_id', 'nominal', 'sidik', 'isi', 'dikirim', 'dikirim_oleh', 'jawaban', 'pesan', 'dijawab']
+    Jasa_Kirim: ['id', 'periode', 'dokter_id', 'nominal', 'sidik', 'isi', 'dikirim', 'dikirim_oleh', 'jawaban', 'pesan', 'dijawab'],
+    Perangkat: ['id', 'nama', 'info', 'status', 'didaftarkan', 'oleh', 'terakhir', 'terakhir_oleh', 'dicabut']   // v2.11.0: PC klinik yang boleh dipakai Admin mengubah identitas pasien (kuncinya tidak disimpan di sini)
   };
   /* Kolom yang wajib berformat teks (nol di depan / tanggal bulan-saja tidak berubah) */
   CC.KOLOM_TEKS = 'semua';
@@ -242,7 +243,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
   /* ---------------- PINTU MASUK ---------------- */
   CC.handle = function (req) {
-    var a = CC.A[req.action], ctx = {}, res;
+    var a = CC.A[req.action], ctx = { perangkat: str(req.perangkat) }, res;       // v2.11.0: tanda perangkat terdaftar (boleh kosong)
     if (!a) return { ok: false, error: { code: 'VALIDATION', message: 'Aksi tidak dikenal: ' + str(req.action) } };
     var p = req.payload || {};
     if (!a.publik) {
@@ -520,9 +521,33 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var u = ctx.u, today = env().today(); if (u.r !== 'dokter') return CC.A['dash.data'].fn(ctx);
       var pMap = {}, dMap = {}; db().all('Pasien').forEach(function (x) { pMap[x.id] = x; }); db().all('Dokter').forEach(function (d) { dMap[d.id] = d; });
       var a = db().all('Jadwal').filter(function (j) { return j.tanggal === today && j.status !== 'Batal' && j.dokter_id === u.f; });
-      return { hari: today, pasien: CC.urutkanAntrean(a).map(function (j) { return ringkasJadwal(j, pMap, dMap); }), ultah: ulangTahunDekat(u, today) };
+      return { hari: today, pasien: CC.urutkanAntrean(a).map(function (j) { return ringkasJadwal(j, pMap, dMap); }), ultah: ulangTahunDekat(u, today), grafik: grafikDokter(u.f, today) };
     }
   });
+  /* v2.11.0: grafik beranda dokter. Hanya rekam medis milik dokter itu sendiri; tanpa rupiah, tanpa nama dokter lain, tanpa pembanding.
+     m = minggu ini (Senin-Minggu, per hari), b = bulan ini (tanggal 1-7, 8-14, 15-21, 22-28, 29-akhir). v = jumlah pasien dirawat, null = belum berjalan.
+     Satu pasien dihitung sekali per hari. t = [[nama perawatan, jumlah]] terbanyak dulu. */
+  function grafikDokter(dokterId, today) {
+    var senin = tambahHari(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)), awal = today.slice(0, 8) + '01';
+    var akhir = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7), 0)).getUTCDate(), keHari = function (t) { return Math.round((Date.parse(t) - Date.parse(senin)) / 864e5); }, keBagian = function (t) { return Math.floor((+t.slice(8, 10) - 1) / 7); };
+    var buat = function (n, ini) { var v = []; for (var i = 0; i < n; i++) v.push(i <= ini ? 0 : null); return { v: v, ini: ini, t: {}, ada: {} }; };
+    var m = buat(7, keHari(today)), b = buat(akhir > 28 ? 5 : 4, keBagian(today)), nama = {};
+    db().all('Master_Tindakan').forEach(function (t) { nama[t.id] = str(t.nama); });
+    var catat = function (o, i, r, jenis) {
+      var k = r.pasien_id + '|' + str(r.tgl_tindakan); if (!o.ada[k]) { o.ada[k] = 1; o.v[i]++; }
+      jenis.forEach(function (x) { o.t[x] = (o.t[x] || 0) + 1; });
+    };
+    if (dokterId) db().all('Rekam_Medis').forEach(function (r) {
+      var t = str(r.tgl_tindakan); if (r.jenis !== 'Baru' || r.dokter_id !== dokterId || t.length !== 10 || t > today || (t < senin && t < awal)) return;
+      var jenis = json(r.rincian_tindakan, []).filter(function (x) { return str(x.id).indexOf('OBT:') !== 0; }).map(function (x) { return nama[x.id] || str(x.nama); }).filter(String);
+      if (!jenis.length) jenis = str(r.tindakan_kode).split(',').map(function (k) { return nama[str(k)] || ''; }).filter(String);
+      if (!jenis.length && str(r.tindakan)) jenis = [str(r.tindakan).slice(0, 60)];
+      if (t >= senin) catat(m, keHari(t), r, jenis);
+      if (t >= awal) catat(b, keBagian(t), r, jenis);
+    });
+    var rapi = function (o) { return { v: o.v, ini: o.ini, t: Object.keys(o.t).map(function (k) { return [k, o.t[k]]; }).sort(function (x, y) { return y[1] - x[1] || x[0].localeCompare(y[0]); }).slice(0, 6) }; };
+    return { m: rapi(m), b: rapi(b), akhir: akhir };
+  }
   function resvMenunggu() {
     var a = db().all('Reservasi_WA').filter(function (r) { return r.status === STATUS_RESV; }).sort(function (x, y) { return (str(x.tanggal) + str(x.jam)).localeCompare(str(y.tanggal) + str(y.jam)); });
     return { total: a.length, items: a.slice(0, 10).map(ringkasResv), tpl: tplResv() };
@@ -621,9 +646,53 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   function urutTgl(t) { t = str(t); return t.length === 7 ? t + '-00' : t; }
   var STATUS_AKTIF_RM = ['Terjadwal', 'Hadir', 'Sedang Tindakan'];      // urutan: makin kanan makin diprioritaskan
 
+  /* ---------------- PERANGKAT TEPERCAYA (v2.11.0) ----------------
+   * Admin hanya bisa mengubah identitas pasien yang sudah terdaftar dari PC yang didaftarkan Owner. Owner bebas dari perangkat mana pun.
+   * Kunci perangkat = token bertanda tangan server (HMAC), disimpan di peramban PC itu dan dikirim di setiap permintaan (req.perangkat).
+   * Database hanya menyimpan daftar perangkatnya, jadi isi tabel tidak cukup untuk menyamar. Dicabut = langsung tidak berlaku.
+   * Semua jalur yang mengubah tabel Pasien wajib lewat sini: pasien.simpan, data.rapikan, Tanya AI, kasir.kirimWA, resv.konfirmasi. */
+  function perangkatKini(ctx) {
+    var t = ctx.perangkat ? env().verifyToken(ctx.perangkat) : null, r = t && t.d ? db().get('Perangkat', str(t.d)) : null;
+    return r && r.status === 'Aktif' ? r : null;
+  }
+  function bolehIdentitas(ctx) { return ctx.u.r === 'owner' || (ctx.u.r === 'admin' && !!perangkatKini(ctx)); }
+  function wajibPerangkat(ctx) {
+    if (!bolehIdentitas(ctx)) throw galat('PERANGKAT', 'Identitas pasien hanya bisa diubah Admin dari PC klinik yang sudah didaftarkan Owner.');
+  }
+  function catatPerangkat(ctx) { var r = ctx.u.r === 'admin' && perangkatKini(ctx); if (r) db().update('Perangkat', r.id, { terakhir: env().nowStr(), terakhir_oleh: ctx.u.n }); }
+  aksi('perangkat.data', {
+    roles: ['owner', 'admin'], fn: function (ctx) {
+      var k = perangkatKini(ctx), out = { ini: k ? { id: k.id, nama: k.nama } : null };
+      if (ctx.u.r === 'owner') out.daftar = db().all('Perangkat').filter(function (r) { return r.status === 'Aktif'; }).sort(function (a, b) { return str(b.didaftarkan).localeCompare(str(a.didaftarkan)); })
+        .map(function (r) { return { id: r.id, nama: r.nama, info: r.info, didaftarkan: r.didaftarkan, oleh: r.oleh, terakhir: r.terakhir, terakhir_oleh: r.terakhir_oleh, ini: !!k && k.id === r.id }; });
+      return out;
+    }
+  });
+  aksi('perangkat.daftar', {
+    roles: ['owner'], tulis: true, fn: function (ctx, p) {
+      var nama = str(p.nama).replace(/\s+/g, ' ').slice(0, 40), info = str(p.info).replace(/[^\w .·-]/g, '').slice(0, 60);
+      if (!nama) throw galat('VALIDATION', 'Periksa kembali isian yang ditandai.', { nama: 'Nama perangkat wajib diisi.' });
+      if (/android|iphone|ipad|ios/i.test(info)) throw galat('VALIDATION', 'Yang didaftarkan adalah PC klinik. Buka aplikasi di PC itu, lalu daftarkan dari sana.');
+      if (perangkatKini(ctx)) throw galat('VALIDATION', 'PC ini sudah terdaftar.');
+      var kode = id('PRK');
+      db().insert('Perangkat', [{ id: kode, nama: nama, info: info, status: 'Aktif', didaftarkan: env().nowStr(), oleh: ctx.u.n, terakhir: '', terakhir_oleh: '', dicabut: '' }]);
+      audit(ctx, 'DAFTAR_PERANGKAT', 'Perangkat', kode, nama + (info ? ' (' + info + ')' : ''));
+      return { id: kode, nama: nama, kunci: env().signToken({ d: kode, i: env().now().getTime() }) };
+    }
+  });
+  aksi('perangkat.cabut', {
+    roles: ['owner'], tulis: true, fn: function (ctx, p) {
+      var r = db().get('Perangkat', str(p.id)); if (!r || r.status !== 'Aktif') throw galat('NOT_FOUND', 'Perangkat tidak ditemukan atau izinnya sudah dicabut.');
+      db().update('Perangkat', r.id, { status: 'Dicabut', dicabut: env().nowStr() });
+      audit(ctx, 'CABUT_PERANGKAT', 'Perangkat', r.id, r.nama);
+      return { id: r.id };
+    }
+  });
+
   aksi('pasien.simpan', {
     roles: ['owner', 'admin', 'dokter'], tulis: true, fn: function (ctx, p) {
       var d = p.data || p, galatF = {};
+      if (str(d.id) && ctx.u.r === 'admin') wajibPerangkat(ctx);                                // v2.11.0: pasien baru tetap bisa dari perangkat mana pun
       var nama = str(d.nama); if (!nama) galatF.nama = 'Nama wajib diisi';
       var wa = normWA(d.wa); if (wa === null) galatF.wa = 'Format WhatsApp tidak valid (contoh 6281234567890)';
       var nik = str(d.nik).replace(/\D/g, ''); if (nik && nik.length !== 16) galatF.nik = 'NIK harus 16 digit';
@@ -640,11 +709,12 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         nama: nama, no_rm_lama: str(d.no_rm_lama), pasien_lama: ya(d.pasien_lama) ? 'Ya' : '', nik: nik, tgl_lahir: tgl,
         jk: ['L', 'P'].indexOf(d.jk) >= 0 ? d.jk : '', wa: wa || '', alamat: str(d.alamat), alergi: str(d.alergi), optout_wa: ya(d.optout_wa) ? 'Ya' : '', diubah: env().nowStr()
       };
+      if (lamaId && d.nik === undefined) delete row.nik;                                       // v2.11.0: form Admin tidak memuat NIK; tidak dikirim = NIK lama tetap
       if (d.tahu_dari !== undefined) row.tahu_dari = tahuDari(d.tahu_dari);                    // v2.9.0: tidak dikirim = isian lama tetap
       if (lamaId) {
         if (!db().get('Pasien', lamaId)) throw galat('NOT_FOUND', 'Pasien tidak ditemukan.');
         if (ctx.u.r === 'dokter') throw galat('FORBIDDEN', 'Dokter hanya dapat melihat data pasien. Perubahan data dilakukan Admin/Owner.');
-        db().update('Pasien', lamaId, row);
+        db().update('Pasien', lamaId, row); catatPerangkat(ctx);
         audit(ctx, 'UBAH', 'Pasien', lamaId, nama);
         return { id: lamaId };
       }
@@ -1763,7 +1833,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
       var x = db().get('Pasien', b.pasien_id); if (!x) throw galat('NOT_FOUND', 'Pasien tidak ditemukan.');
       if (ya(x.optout_wa)) throw galat('VALIDATION', x.nama + ' memilih tidak menerima WhatsApp (opt-out).');
       var wa = normWA(str(p.nomor) || x.wa); if (!wa) throw galat('VALIDATION', 'Nomor WhatsApp tidak valid.', { nomor: 'Contoh 0812xxxxxxx' });
-      if (str(p.nomor) && !str(x.wa)) db().update('Pasien', x.id, { wa: wa, diubah: env().nowStr() });      // nomor baru sekaligus dilengkapi ke data pasien
+      if (str(p.nomor) && !str(x.wa) && bolehIdentitas(ctx)) { db().update('Pasien', x.id, { wa: wa, diubah: env().nowStr() }); catatPerangkat(ctx); }      // nomor baru sekaligus dilengkapi ke data pasien; v2.11.0: Admin hanya dari PC terdaftar, kwitansinya tetap terkirim
       urlAplikasi(p);
       var oto = waOtomatisSiap(), pesan = pesanKwitansi(b, x, p);
       db().insert('Log_WA', [{ id: id('WA'), waktu: env().nowStr(), pasien_id: x.id, jenis: 'bayar', mode: oto ? 'Otomatis' : 'Semi', status: oto ? (env().demo ? 'Terkirim (demo)' : 'Antri') : 'Dibuka di WhatsApp', tujuan: wa, pesan: pesan, ref_id: 'by:' + b.id, oleh: ctx.u.n }]);
@@ -3673,16 +3743,20 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     }).filter(Boolean);
   }
   /* Data kosong pada pasien lama dilengkapi dari isian pasien sendiri; yang sudah terisi tidak pernah ditimpa. */
+  /* v2.11.0: Admin dari perangkat tidak terdaftar tetap bisa mengonfirmasi, tetapi data pasien tidak berubah. Mengembalikan kolom yang belum masuk: [{ k, l, v }]. */
   function lengkapiPasien(ctx, pas, r, alergi) {
     var patch = {}; [['nik', r.nik], ['tgl_lahir', r.tgl_lahir], ['jk', r.jk], ['alamat', r.alamat], ['alergi', alergi], ['tahu_dari', tahuDari(r.tahu_dari)]].forEach(function (k) { if (str(k[1]) && !str(pas[k[0]])) patch[k[0]] = str(k[1]); });
     if (patch.nik && db().all('Pasien').some(function (x) { return x.id !== pas.id && str(x.nik) === patch.nik; })) delete patch.nik;
-    if (!Object.keys(patch).length) return;
-    var isi = Object.keys(patch).join(', '); patch.diubah = env().nowStr(); db().update('Pasien', pas.id, patch);
+    if (!Object.keys(patch).length) return [];
+    var isi = Object.keys(patch).join(', ');
+    if (!bolehIdentitas(ctx)) return Object.keys(patch).map(function (k) { return { k: k, l: k === 'tahu_dari' ? 'Tahu klinik dari' : NAMA_KOLOM[k], v: patch[k] }; });
+    catatPerangkat(ctx); patch.diubah = env().nowStr(); db().update('Pasien', pas.id, patch);
     audit(ctx, 'UBAH', 'Pasien', pas.id, 'Dilengkapi dari reservasi: ' + isi);
+    return [];
   }
   aksi('resv.konfirmasi', {
     roles: KASIR, tulis: true, fn: function (ctx, p) {
-      var asal = resvProses(p.id), r = asal, pas = null, isiJam = {}, dariChat = !str(asal.jam);
+      var asal = resvProses(p.id), r = asal, pas = null, sisa = [], isiJam = {}, dariChat = !str(asal.jam);
       if (dariChat) {                                                                        // permintaan lewat chat: Admin cukup menekan dokter dan jam yang tersedia
         var dk = dokterResv(p.dokter_id), tg = str(p.tanggal), jm = str(p.jam);
         if (!validTanggal(tg) || !validJam(jm)) throw galat('VALIDATION', 'Pilih tanggal dan jam kunjungan.');
@@ -3701,17 +3775,19 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
         if (pasti.length === 1) pas = pasti[0].x;
         else if (c.length) throw galat('PILIH_PASIEN', 'Pasien ini mungkin sudah terdaftar.', { kandidat: c.slice(0, 5).map(function (k) { return pilih(k.x, ['id', 'nama', 'no_rm', 'tgl_lahir']); }) });
       }
-      if (pas) { if (r.tipe_pasien !== 'Lama') lengkapiPasien(ctx, pas, r, alergi); }
+      if (pas) { if (r.tipe_pasien !== 'Lama') sisa = lengkapiPasien(ctx, pas, r, alergi); }
       else {
         var hasil = CC.A['pasien.simpan'].fn(ctx, { abaikanDuplikat: true, data: { nama: r.nama, wa: normWA(r.kontak) || normWA(r.nomor) || '', nik: r.nik, tgl_lahir: r.tgl_lahir, jk: r.jk, alamat: r.alamat, alergi: alergi, tahu_dari: r.tahu_dari } });
         pas = db().get('Pasien', hasil.id);
       }
+      var catatan = str(r.keluhan), alergiSisa = sisa.filter(function (x) { return x.k === 'alergi'; })[0];
+      if (alergiSisa) catatan = (catatan ? catatan + '. ' : '') + 'Alergi menurut isian pasien: ' + alergiSisa.v;       // v2.11.0: demi keselamatan, dokter tetap melihatnya di jadwal
       var j; RESV_DIPROSES = r.id;
-      try { j = CC.A['jadwal.simpan'].fn(ctx, { data: { pasien_id: pas.id, dokter_id: r.dokter_id, tanggal: r.tanggal, jam: r.jam, durasi: num(r.durasi), jenis: r.jenis, tindakan_id: r.tindakan_id, catatan: r.keluhan } }); }
+      try { j = CC.A['jadwal.simpan'].fn(ctx, { data: { pasien_id: pas.id, dokter_id: r.dokter_id, tanggal: r.tanggal, jam: r.jam, durasi: num(r.durasi), jenis: r.jenis, tindakan_id: r.tindakan_id, catatan: catatan } }); }
       finally { RESV_DIPROSES = ''; }
       db().update('Reservasi_WA', r.id, Object.assign(isiJam, { status: 'Dikonfirmasi', pasien_id: pas.id, jadwal_id: j.id, diproses_oleh: ctx.u.n, diubah: env().nowStr() }));
       audit(ctx, 'STATUS', 'Reservasi_WA', r.id, STATUS_RESV + ' → Dikonfirmasi');
-      return { id: r.id, status: 'Dikonfirmasi', jadwal_id: j.id, pasien_id: pas.id, pasien: pas.nama, no_antrean: j.no_antrean, wa: kabariResv(ctx, r, 'resv_ok', pas, p) };
+      return { id: r.id, status: 'Dikonfirmasi', jadwal_id: j.id, pasien_id: pas.id, pasien: pas.nama, no_antrean: j.no_antrean, belum_masuk: sisa.map(function (x) { return x.l; }), wa: kabariResv(ctx, r, 'resv_ok', pas, p) };
     }
   });
   aksi('resv.tolak', {
@@ -4151,6 +4227,7 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
     var t = CC.AI_TULIS[nama]; if (!t) throw galat('VALIDATION', 'Perubahan ini tidak bisa lewat AI.');
     if (!aiBoleh(ctx.u, nama)) throw galat('FORBIDDEN', 'Peran Anda tidak memiliki akses untuk perubahan ini.');
     if (ctx.u.r === 'dokter' && nama === 'pasien.simpan' && p.data && str(p.data.id)) throw galat('FORBIDDEN', 'Dokter tidak bisa mengubah data pasien.');
+    if (nama === 'data.rapikan' || (nama === 'pasien.simpan' && p.data && str(p.data.id))) wajibPerangkat(ctx);          // v2.11.0: berlaku saat diusulkan dan saat disetujui
     var s = t.siap(p, ctx.u); s.aksi = nama; s.asal = p; return s;
   }
   function tampilUsul(s) { return { jenis: s.jenis, judul: s.judul, rinci: s.rinci, ingat: s.ingat || '' }; }
@@ -4216,8 +4293,9 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   });
   aksi('data.rapikan', {
     roles: ['owner', 'admin'], tulis: true, fn: function (ctx, p) {
+      wajibPerangkat(ctx);
       var pilihId = Array.isArray(p.ids) ? p.ids : null, a = pasienTidakRapi().filter(function (x) { return !pilihId || pilihId.indexOf(x.id) >= 0; }).slice(0, 200);
-      a.forEach(function (x) { db().update('Pasien', x.id, { nama: x.nama, wa: x.wa, diubah: env().nowStr() }); audit(ctx, 'RAPIKAN', 'Pasien', x.id, x.dari + ' → ' + x.jadi); });   // nilai lama tersimpan di Log Audit
+      a.forEach(function (x) { db().update('Pasien', x.id, { nama: x.nama, wa: x.wa, diubah: env().nowStr() }); audit(ctx, 'RAPIKAN', 'Pasien', x.id, x.dari + ' → ' + x.jadi); }); if (a.length) catatPerangkat(ctx);   // nilai lama tersimpan di Log Audit
       return { jumlah: a.length };
     }
   });
@@ -4225,7 +4303,8 @@ var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
   CC.aiPeriksaData = function (ctx) {
     var d = CC.A['data.periksa'].fn(ctx, {}), out;
     out = { jawab: d.temuan.length ? 'Saya memeriksa ' + d.diperiksa.pasien + ' data pasien. Ini yang perlu perhatian:\n\n' + d.temuan.map(function (t) { return '**' + t.judul + '** (' + t.jumlah + ')\n' + t.contoh.slice(0, 4).map(function (c) { return '- ' + c; }).join('\n') + (t.jumlah > 4 ? '\n- dan ' + (t.jumlah - 4) + ' lainnya' : '') + '\n' + t.saran + '.'; }).join('\n\n') : 'Data sudah rapi. Tidak ada yang perlu diperbaiki dari ' + d.diperiksa.pasien + ' pasien.', penyedia: 'Pemeriksaan bawaan', model: '' };
-    if (d.bisa_dirapikan) out.usulan = CC.aiSimpanUsul(ctx, [siapkanUsul(ctx, 'data.rapikan', {})]);
+    if (d.bisa_dirapikan && !bolehIdentitas(ctx)) out.jawab += '\n\nMerapikan nama dan nomor pasien hanya bisa dari PC klinik yang sudah didaftarkan Owner.';
+    else if (d.bisa_dirapikan) out.usulan = CC.aiSimpanUsul(ctx, [siapkanUsul(ctx, 'data.rapikan', {})]);
     return out;
   };
   CC.POLA_PERIKSA = /^\s*periksa (dan |& ?)?rapikan data/i;

@@ -19,6 +19,7 @@ console.log('\n# Persiapan');
 S.jalankan('setupAppEnvironment');
 const sandiOwner = (log.join('\n').match(/Sandi\s+: (\S+)\s+\(wajib/) || [])[1];
 let T = S.post('auth.login', { username: 'owner', password: sandiOwner }).data.token;
+S.daftarkanPC(T);   // v2.11.0: Admin di uji ini bekerja dari PC klinik yang terdaftar
 T = S.post('auth.gantiSandi', { lama: sandiOwner, baru: 'OwnerBaru123' }, T).data.token;
 const dok = S.post('tim.simpan', { tipe: 'dokter', data: { nama: 'Andi Pratama', gelar: 'drg.', wa: '081234567890' }, akun: { username: 'drg.andi', peran: 'dokter', sandi: 'Dokter123' } }, T).data;
 const dok2 = S.post('tim.simpan', { tipe: 'dokter', data: { nama: 'Sari Wulan', gelar: 'drg.', wa: '081234567891' }, akun: { username: 'drg.sari', peran: 'dokter', sandi: 'Dokter123' } }, T).data;

@@ -1,4 +1,4 @@
-# Mille Dental Care Management System (MDCMS) v2.10.0
+# Mille Dental Care Management System (MDCMS) v2.11.0
 
 Aplikasi manajemen klinik gigi: jadwal & antrean, pasien, rekam medis (odontogram FDI, riwayat lama),
 master data, tim klinik, profil klinik, kasir & kwitansi ber-QR, DP & pelunasan, pengingat WhatsApp,
@@ -6,6 +6,7 @@ obat, resep & stok, serta keuangan & laporan. Semua modul PRD v1.3 (Fase 1–4) 
 v1.3.0 menambah menu **Integrasi**: Login Google, WhatsApp Fonnte + pengaturan notifikasi, AI multi-penyedia, dan bot Telegram.
 v1.4.0 (revisi 11 poin) merapikan alur jadwal → kasir → kwitansi WhatsApp, template WA kustom/AI, dan logo bank.
 v1.5.0 (revisi 5 poin): status Selesai terkunci, urutan antrean, menu **Tanya AI**, antrean di atas grafik (HP), dan Shift 1/2.
+v2.11.0: reservasi lewat dokter atau lewat tanggal dan jam, perangkat tepercaya untuk mengubah identitas pasien, kalimat beranda untuk Dokter, Perawat, dan Admin, grafik di beranda dokter, dan perbaikan NIK yang terhapus saat Admin mengubah pasien. **`Kode.gs`, `Logika.gs`, dan `docs/` berubah.**
 v2.10.0: beranda dokter, kartu ulang tahun dengan dua pilihan, konfirmasi status di HP, kembali satu langkah, lebih cepat, dan ikon tanpa kotak. **`Kode.gs`, `Logika.gs`, `Integrasi.gs`, `Supabase.gs`, dan `docs/` berubah.**
 v2.9.0: hari libur klinik, menu Analisis untuk Owner, AI di Analisis, ulang tahun, dan sumber pasien. **`Kode.gs`, `Logika.gs`, `AI.gs`, dan `docs/` berubah.**
 v2.8.0: ganti dokter per tanggal, jadwal hari Minggu, logo baru, tombol cari di HP, dan Master Data tidak berubah saat update. **`Kode.gs`, `Logika.gs`, `Setup.gs`, `Supabase.gs`, dan `docs/` berubah.**
@@ -39,7 +40,7 @@ Peramban (PWA, GitHub Pages /docs)  ──POST text/plain──▶  Google Apps 
 | `docs/` | Frontend statis + PWA (`index.html`, `css/`, `js/`, `manifest.json`, `sw.js`). Diterbitkan GitHub Pages dari folder `/docs` |
 | `shared/logika.js` | **Sumber tunggal** logika bisnis. Disalin ke `backend/Logika.gs` dan `docs/js/logika.js` |
 | `tools/build.js` | Salin logika, buat sprite ikon, sinkronkan versi cache PWA, cek sintaks |
-| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama), v2.9.0 (199, sama), v2.10.0 (105, sama). `tests/ukur.js <jumlah catatan>` mengukur data yang dibaca tiap simpan |
+| `tests/` | Simulator GAS + uji backend (182), integrasi (93, layanan luar ditiru), dan uji per versi: v1.4.0 (69), v1.5.0 (49), v1.6.0 (75), v1.7.0 (70), v1.8.0 (119), v1.9.0 (50), v2.0.0 (61), v2.2.0 (75), v2.3.0 (56), v2.4.0 AI & reservasi (45), v2.4.0 database (58, butuh PostgreSQL lokal), v2.5.0 alur status (81, di mode Spreadsheet, Supabase, dan setelah pindah bolak-balik), v2.6.0 (140, sama), v2.7.0 (210, Spreadsheet dan Supabase), v2.8.0 (180, sama), v2.9.0 (199, sama), v2.10.0 (105, sama), v2.11.0 (141, sama). `tests/ukur.js <jumlah catatan>` mengukur data yang dibaca tiap simpan |
 
 ## Pemasangan
 
@@ -64,6 +65,7 @@ Akun demo: `owner/Owner123`, `drg.andi/Dokter123`, `rina/Perawat123`, `dewi/Admi
   Owner mengisinya dari menu **Integrasi** (allowlist di server, balasan hanya tersamar, audit tanpa nilai).
 - Sandi: hash HMAC 300 iterasi + salt, perbandingan waktu-konstan, kunci 15 menit setelah 5 gagal.
 - Token sesi HMAC 12 jam (diperpanjang otomatis), dicabut saat ganti sandi / akun dinonaktifkan.
+- Identitas pasien hanya bisa diubah Admin dari PC yang didaftarkan Owner (Profil Klinik → Perangkat), diperiksa di server (v2.11.0).
 - Berkas pasien di Drive privat, hanya bisa diambil lewat API sesuai peran. Sel Sheets dilindungi dari formula injection.
 
 ## Performa (gas-scale-turbo2)
@@ -98,6 +100,19 @@ Untuk data klinik ini pakai berkas tersebut, bukan `jalankanMigrasiPasien`, yang
 - Mode Demo otomatis berisi data contoh (64 pasien, jadwal, rekam medis, resep, tagihan, DP, stok, WA).
 - Backend asli: jalankan `isiDataContoh` dari editor untuk mencoba semua modul, lalu `hapusDataContoh`
   sebelum klinik mulai dipakai sungguhan (hanya menghapus data berawalan `PSN-D1…` dan turunannya).
+
+## Pembaruan v2.11.0 (cara reservasi, perangkat tepercaya, beranda dokter)
+
+1. **Reservasi** (`docs/js/reservasi.js`): layar baru `cara`. `urut()` menyusun langkah sesuai `S.cara` (`dokter` atau `waktu`). Jadwal gabungan dirakit di browser dari `resv.slot` tiap dokter, jadi server tidak berubah.
+2. **Perangkat tepercaya** (`shared/logika.js`): tabel `Perangkat`, aksi `perangkat.data`, `perangkat.daftar`, dan `perangkat.cabut`. Peramban menyimpan kunci bertanda tangan `SESSION_SECRET` di `localStorage` (`mdcms_perangkat`) dan mengirimnya sebagai `perangkat` di tiap permintaan. Database tidak menyimpan kuncinya.
+3. **Setiap kode yang mengubah tabel `Pasien` harus memanggil `bolehIdentitas(ctx)` atau `wajibPerangkat(ctx)`.** Yang sudah: `pasien.simpan`, `data.rapikan`, `resv.konfirmasi`, `kasir.kirimWA`, dan usulan Tanya AI. Kode galatnya `PERANGKAT`.
+4. `perangkat.data` sengaja tidak ada di `CACHE_AKSI`, karena cache itu per akun sedangkan jawabannya per perangkat.
+5. `rotasiSecretSesi` membatalkan semua kunci. Owner perlu mendaftarkan PC lagi.
+6. **Beranda dokter:** `dash.beranda` untuk dokter bertambah `grafik` (`m` minggu, `b` bulan), dari `grafikDokter` di `shared/logika.js`. Kalimat ada di `SEMANGAT` dan `KUTIPAN` (`docs/js/halaman.js`).
+7. **Beranda Perawat dan Admin:** kartu kalimat dari `SEMANGAT_STAF` (`docs/js/halaman.js`), hanya di tampilan.
+8. **Perbaikan NIK:** `pasien.simpan` membiarkan NIK lama bila `nik` tidak dikirim. String kosong tetap mengosongkan (Owner).
+
+**Upgrade dari v2.10.0:** tempel ulang `Kode.gs` dan `Logika.gs`. **Dari v2.9.0:** tambah `Integrasi.gs` dan `Supabase.gs`. Lalu Deploy → Manage deployments → Edit → **New version** → ganti `docs/` (pertahankan `docs/js/config.js`) → Owner membuka aplikasi di PC klinik → Profil Klinik → Perangkat → **Daftarkan PC ini**. Jangan jalankan `setupAppEnvironment`. Tidak ada izin baru dan SQL Supabase tidak diulang.
 
 ## Pembaruan v2.10.0 (beranda dokter, status, kecepatan)
 

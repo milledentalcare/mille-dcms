@@ -9,7 +9,7 @@
  *   → { ok, data, error:{code,message,fields}, ms, v, cached?, tokenBaru?, sesudah? }
  * Logika bisnis ada di Logika.gs (salinan shared/logika.js).
  * ===================================================================== */
-var APP_VERSION = '2.10.0';
+var APP_VERSION = '2.11.0';
 var TZ = 'Asia/Jakarta';
 
 /* ---------------- Script Properties: baca sekali, tulis sekali ---------------- */
@@ -53,14 +53,14 @@ function doPost(e) {
       res = { ok: true, data: calls.slice(0, 10).map(function (c) {
         var a = aksi_(c.action);
         if (!a || a.tulis) return { ok: false, error: { code: 'VALIDATION', message: 'Batch hanya untuk aksi baca.' } };
-        return jalankan_({ action: c.action, token: req.token, payload: c.payload || {} });
+        return jalankan_({ action: c.action, token: req.token, perangkat: req.perangkat, payload: c.payload || {} });
       }) };
     } else {
       var sesudah = req.payload && req.payload._sesudah;
       if (sesudah) delete req.payload._sesudah;
       res = jalankan_(req);
       var tulisan = aksi_(req.action); if (res.ok && tulisan && tulisan.tulis) res.tab = lingkupUbah_(req.action, tulisan);   // v2.10.0: tabel yang berubah → layar hanya menyegarkan yang terkait
-      if (res.ok && sesudah) res.sesudah = bacaSesudah_(sesudah, res, req.token);
+      if (res.ok && sesudah) res.sesudah = bacaSesudah_(sesudah, res, req.token, req.perangkat);
     }
   } catch (err) {
     console.error('doPost ' + (req && req.action) + ': ' + (err.stack || err));
@@ -116,12 +116,12 @@ function kunciDanFlush_() { var l = LockService.getScriptLock(); if (!l.tryLock(
 function hashPendek_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s)).slice(0, 16); }
 
 /* Tulis + baca dalam satu eksekusi (turbo2 §3.10) */
-function bacaSesudah_(daftar, res, tokenAwal) {
+function bacaSesudah_(daftar, res, tokenAwal, perangkat) {
   var token = res.tokenBaru || (res.data && res.data.token) || tokenAwal;
   return (daftar || []).slice(0, 6).map(function (c) {
     var a = aksi_(c[0]);
     if (!a || a.tulis) return { ok: false, error: { code: 'VALIDATION', message: '_sesudah hanya untuk aksi baca.' } };
-    return jalankan_({ action: c[0], token: token, payload: c[1] || {} });
+    return jalankan_({ action: c[0], token: token, perangkat: perangkat, payload: c[1] || {} });
   });
 }
 
@@ -390,7 +390,7 @@ function hangatkan_(lingkup) {
   c.put(flag, '1', lingkup === 'tick' ? 50 : 60);
   pasangEnv_();
   ['Pengguna', 'Pengaturan', 'Dokter', 'Pegawai', 'Pasien', 'Jadwal', 'Rekam_Medis', 'Master_Kategori', 'Master_Tindakan', 'Metode_Bayar', 'Master_Lain', 'Preferensi_Pengguna',
-   'Tagihan', 'Pembayaran', 'Rencana_Perawatan', 'Cicilan', 'Inventaris', 'Resep', 'Mutasi_Stok', 'Pengeluaran', 'Pemasukan_Lain', 'Gaji_Bayar', 'Pengaturan_AI', 'Log_WA', 'Template_WA', 'Kontak_WA', 'Percakapan_WA', 'Reservasi_WA', 'Shift_Jasa', 'Jasa_Kirim']
+   'Tagihan', 'Pembayaran', 'Rencana_Perawatan', 'Cicilan', 'Inventaris', 'Resep', 'Mutasi_Stok', 'Pengeluaran', 'Pemasukan_Lain', 'Gaji_Bayar', 'Pengaturan_AI', 'Log_WA', 'Template_WA', 'Kontak_WA', 'Percakapan_WA', 'Reservasi_WA', 'Shift_Jasa', 'Jasa_Kirim', 'Perangkat']
     .forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
   return 'ok';
 }

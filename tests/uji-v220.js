@@ -8,6 +8,7 @@ let sandi = ''; const S = buatSimulator({ diam: true, log: s => { const m = /San
 S.jalankan('setupAppEnvironment');
 S.sheets.Pengaturan.data.push(['minggu_mulai', '2099-01-01']); S.jalankan('bersihkanCache');   // v2.8.0: uji ini memakai jadwal mingguan tiap hari; aturan hari Minggu diuji di uji-v280.js
 const T = S.post('auth.login', { username: 'owner', password: sandi }).data.token;
+S.daftarkanPC(T);   // v2.11.0: Admin di uji ini bekerja dari PC klinik yang terdaftar
 const tgl = n => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10), B = tgl(1), HARI = ['min', 'sen', 'sel', 'rab', 'kam', 'jum', 'sab'];
 const kol = (t, k) => S.sheets[t].data[0].indexOf(k), sel = (t, id, k) => S.sheets[t].data.find(x => x[0] === id)[kol(t, k)];
 const semuaHari = v => HARI.reduce((o, h) => (o[h] = v, o), {});

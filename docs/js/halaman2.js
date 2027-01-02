@@ -285,10 +285,11 @@
       return Q('klinik.get', {}).then(function (d) {
         if (ctx.basi()) return;
         var s = d.pengaturan;
-        var tabs = '<div class="tabs" style="margin-bottom:14px">' + [['profil', 'Profil & Branding'], ['atur', 'Pengaturan'], ['bayar', 'Pembayaran'], ['audit', 'Log Audit']].map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (h.tab === t[0] ? 'aktif' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
+        var tabs = '<div class="tabs" style="margin-bottom:14px">' + [['profil', 'Profil & Branding'], ['atur', 'Pengaturan'], ['bayar', 'Pembayaran'], ['perangkat', 'Perangkat'], ['audit', 'Log Audit']].map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (h.tab === t[0] ? 'aktif' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
         var head = '<div class="hal-head"><div><div class="h1">Profil Klinik</div><div class="sub">Perubahan langsung tampil di sidebar, halaman login, judul tab, dan (nanti) kwitansi & laporan.</div></div></div>';
         if (h.tab === 'audit') return renderAudit(ctx, head + tabs, h);
         if (h.tab === 'bayar') return renderBayar(ctx, head + tabs, h);
+        if (h.tab === 'perangkat') return renderPerangkat(ctx, '<div class="hal-head"><div><div class="h1">Profil Klinik</div><div class="sub">Atur perangkat yang boleh dipakai Admin untuk mengubah identitas pasien.</div></div></div>' + tabs, h);
         if (h.tab === 'profil') {
           ctx.el.innerHTML = head + tabs + '<div class="pratinjau"><form class="kartu tumpuk" id="fKlinik" onsubmit="return false">' +
             '<div class="foto-unggah"><span id="logoPrev">' + logoHTML(s.logo, s.nama_klinik, 64) + '</span><div class="tumpuk s"><div class="baris"><button type="button" class="btn ghost kecil" id="btnLogo">' + ik('upload', 'k') + 'Unggah logo</button>' + (s.logo ? '<button type="button" class="btn teks kecil" id="hapusLogo">Hapus</button>' : '') + '</div><span class="muted kecil">PNG/JPG/SVG, dipotong persegi & dikompres. Tanpa unggahan, dipakai logo Mille Dental Care.</span></div><input type="hidden" name="logo"></div>' +
@@ -361,6 +362,51 @@
     }
   });
   function logoHTML(url, nama, px) { return '<span class="logo-kotak" style="width:' + px + 'px;height:' + px + 'px;border-radius:' + Math.round(px / 3.5) + 'px;font-size:' + Math.round(px / 2.8) + 'px">' + '<img src="' + esc(url || W.logoKlinik()) + '" alt="" referrerpolicy="no-referrer">' + '</span>'; }
+  /* =====================================================================
+   * PERANGKAT TEPERCAYA (v2.11.0) — PC klinik yang boleh dipakai Admin mengubah identitas pasien
+   * ===================================================================== */
+  aksiBaca('perangkat.data');
+  function kapan(w) {
+    var t = String(w || '').slice(0, 10), h = F.hariIni(); return (t === h ? 'hari ini' : t === F.tambahHari(h, -1) ? 'kemarin' : F.tgl(t)) + ' ' + String(w).slice(11, 16).replace(':', '.');
+  }
+  function renderPerangkat(ctx, head, h) {
+    return Q('perangkat.data', {}).then(function (d) {
+      if (ctx.basi()) return;
+      var hp = Perangkat.hp(), ini = hp ? 'HP ini' : 'PC ini';
+      ctx.el.innerHTML = head + '<div class="tumpuk"><div class="banner biru">' + ik('lock') + '<span>Admin hanya bisa mengubah identitas pasien dari perangkat terdaftar. Di HP dan perangkat lain, Admin hanya bisa melihat. Owner tidak dibatasi.</span></div>' +
+        '<section class="kartu"><div class="kartu-head"><h2>Perangkat yang sedang dipakai</h2>' + (d.ini ? '<span class="badge hijau">Terdaftar</span>' : '<span class="badge kuning">Belum terdaftar</span>') + '</div>' +
+        '<div class="baris wrap">' + ik(hp ? 'smartphone' : 'monitor') + '<div class="grow"><b>' + esc(d.ini ? d.ini.nama : ini) + '</b><div class="muted kecil">' + esc(Perangkat.info()) + '</div></div>' + (d.ini || hp ? '' : '<button class="btn" data-prk-daftar>' + ik('plus') + 'Daftarkan PC ini</button>') + '</div>' +
+        (hp && !d.ini ? '<div class="muted kecil" style="margin-top:10px">Yang didaftarkan adalah PC klinik. Buka aplikasi di PC itu sebagai Owner, lalu daftarkan dari sana.</div>' : '') + '</section>' +
+        '<section class="kartu"><div class="kartu-head"><h2>Perangkat terdaftar</h2><span class="badge">' + d.daftar.length + '</span></div>' +
+        (d.daftar.length ? '<div class="list-sederhana">' + d.daftar.map(function (x) {
+          return '<div>' + ik('monitor') + '<div class="grow"><b>' + esc(x.nama) + '</b>' + (x.ini ? ' <span class="badge hijau">Perangkat ini</span>' : '') + '<div class="muted kecil">' + esc((x.info ? x.info + ' · ' : '') + 'didaftarkan ' + F.tgl(x.didaftarkan)) + '</div><div class="muted kecil">' + esc(x.terakhir ? 'Terakhir dipakai ' + x.terakhir_oleh + ', ' + kapan(x.terakhir) : 'Belum dipakai Admin') + '</div></div>' +
+            '<button class="btn teks kecil" data-prk-cabut="' + esc(x.id) + '" style="color:var(--danger)">Cabut izin</button></div>';
+        }).join('') + '</div>' : '<p class="muted" style="margin:0">Belum ada perangkat terdaftar. Admin belum bisa mengubah identitas pasien dari mana pun.</p>') + '</section></div>';
+      ctx.on('click', '[data-tab]', function (e, b) { h.tab = b.getAttribute('data-tab'); Router.tampilkan(true); });
+      ctx.on('click', '[data-prk-daftar]', formPerangkat);
+      ctx.on('click', '[data-prk-cabut]', function (e, b) {
+        var x = d.daftar.filter(function (y) { return y.id === b.getAttribute('data-prk-cabut'); })[0];
+        UI.konfirmasi({ judul: 'Cabut izin ' + x.nama + '?', bahaya: true, ok: 'Cabut izin', pesan: 'Admin langsung tidak bisa mengubah identitas pasien dari perangkat ini. Data pasien tidak berubah.' }).then(function (y) {
+          if (!y) return; T('perangkat.cabut', { id: x.id }).then(function () { if (x.ini) Perangkat.simpan(''); UI.toast('Izin ' + x.nama + ' dicabut.'); Router.muatUlang(); }).catch(UI.galat);
+        });
+      });
+    });
+  }
+  function formPerangkat() {
+    UI.sheet({
+      judul: 'Daftarkan PC ini',
+      isi: '<form class="tumpuk" onsubmit="return false"><div class="field" data-f="nama"><label>Nama perangkat *</label><input class="in" name="nama" value="PC Pendaftaran" maxlength="40" autocomplete="off" autofocus><div class="bantu">Pakai nama yang mudah dikenali, misalnya sesuai letaknya.</div></div>' +
+        '<div class="banner biru">' + ik('info') + '<span>Izin berlaku untuk browser ini saja. Kalau ganti browser atau data browser dihapus, PC perlu didaftarkan lagi.</span></div></form>',
+      tombol: [{ label: 'Batal', kelas: 'ghost', aksi: 'tutup' }, { label: 'Daftarkan', ikon: 'check', aksi: function (api, btn) {
+        var f = M.ambilForm(api.body);
+        UI.kirim(btn, api.body, function () { return T('perangkat.daftar', { nama: f.nama, info: Perangkat.info() }); }).then(function (r) {
+          api.tutup();
+          if (!Perangkat.simpan(r.kunci)) { T('perangkat.cabut', { id: r.id }).catch(function () { }); UI.toast('Browser ini tidak mengizinkan penyimpanan. Buka aplikasi di jendela biasa, bukan mode penyamaran.', 'galat'); return; }
+          UI.toast(r.nama + ' terdaftar.'); Router.muatUlang();
+        }).catch(function () { });
+      } }]
+    });
+  }
   /* =====================================================================
    * PENGATURAN PEMBAYARAN — rekening bank, QRIS statis, virtual account, metode lain
    * ===================================================================== */

@@ -7,6 +7,7 @@ const ok = (r, n) => { cek(n, r && r.ok, r && r.error); return r && r.data; };
 let sandi = ''; const S = buatSimulator({ diam: true, log: s => { const m = /Sandi\s+: (\S+)\s+\(wajib/.exec(s); if (m) sandi = m[1]; } });
 S.jalankan('setupAppEnvironment');
 const T = S.post('auth.login', { username: 'owner', password: sandi }).data.token;
+S.daftarkanPC(T);   // v2.11.0: Admin di uji ini bekerja dari PC klinik yang terdaftar
 const hariIni = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const kol = (t, k) => S.sheets[t].data[0].indexOf(k), baris = (t, id) => S.sheets[t].data.find(x => x[0] === id), sel = (t, id, k) => baris(t, id)[kol(t, k)];
 const tim = (tipe, data, u, peran) => { const x = S.post('tim.simpan', { tipe, data, akun: { username: u, peran, sandi: 'Rahasia123' } }, T); if (!x.ok) throw new Error(JSON.stringify(x.error)); return S.post('auth.login', { username: u, password: 'Rahasia123' }).data.token; };

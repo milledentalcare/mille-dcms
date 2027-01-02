@@ -126,7 +126,10 @@ function buatSimulator(opsi) {
   function eks(fn) { hitung.eksekusi++; vm.runInContext('_DB={};_PEND={};_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;_AKSI_KINI="";if(typeof _UBAH!=="undefined"){_UBAH={};_UMUM=false;_BACA=null;}', ctx); return fn(); }
   return {
     ctx, hitung, sheets, props, cache, files,
-    post(action, payload, token) { return eks(() => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ action, payload, token }) } }).getContent())); },
+    /* v2.11.0: perangkat = kunci PC klinik. Diisi lewat daftarkanPC (semua permintaan berikutnya seperti dari PC itu) atau per permintaan ('' = perangkat lain). */
+    perangkat: '',
+    daftarkanPC(tokenOwner) { const r = this.post('perangkat.daftar', { nama: 'PC Uji', info: 'Chrome · Windows' }, tokenOwner); if (!r.ok) throw new Error('daftarkanPC: ' + JSON.stringify(r.error)); this.perangkat = r.data.kunci; return r.data; },
+    post(action, payload, token, perangkat) { const k = perangkat === undefined ? this.perangkat : perangkat; return eks(() => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(Object.assign({ action, payload, token }, k ? { perangkat: k } : {})) } }).getContent())); },
     mentah(body) { return eks(() => JSON.parse(ctx.doPost({ postData: { contents: body } }).getContent())); },
     telegram(update, tg) { return eks(() => ctx.doPost({ parameter: { tg }, postData: { contents: JSON.stringify(update) } }).getContent()); },
     get(param) { return eks(() => JSON.parse(ctx.doGet({ parameter: param }).getContent())); },

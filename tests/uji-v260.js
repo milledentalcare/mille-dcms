@@ -157,7 +157,7 @@ else {
   const q = pg.psql(P('db.sql').data.sql); if (!q.ok) throw new Error(q.err); wajib(P('db.uji'), 'uji');
   pindah('supabase');
   pg.psql('alter table "Jadwal" drop column status_oleh; alter table "Log_WA" drop column lampiran;'); S.props.SKEMA_VERSI = '2.5.0'; S.jalankan('bersihkanCache'); P('dash.data');   // keadaan database v2.5.0
-  cek('naik versi saat memakai Supabase: kolom baru dibuat sendiri, tanpa SQL ulang', S.props.SKEMA_VERSI === '2.10.0' && pg.psql('select count(*) from information_schema.columns where column_name in (\'status_oleh\',\'lampiran\') and table_name in (\'Jadwal\',\'Log_WA\');').out === '2');
+  cek('naik versi saat memakai Supabase: kolom baru dibuat sendiri, tanpa SQL ulang', S.props.SKEMA_VERSI === '2.11.0' && pg.psql('select count(*) from information_schema.columns where column_name in (\'status_oleh\',\'lampiran\') and table_name in (\'Jadwal\',\'Log_WA\');').out === '2');
   semuaPoin('Mode Supabase');
   pindah('sheets'); semuaPoin('Mode Spreadsheet setelah kembali');
 }

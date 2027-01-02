@@ -89,12 +89,12 @@
         setTimeout(function () {
           var res, jalan = function (r) { return CC.handle(r); };
           if (req.action === 'batch') {
-            res = { ok: true, data: ((req.payload && req.payload.calls) || []).slice(0, 10).map(function (c) { var a = CC.A[c.action]; if (!a || a.tulis) return { ok: false, error: { code: 'VALIDATION', message: 'Batch hanya untuk aksi baca.' } }; return jalan({ action: c.action, token: req.token, payload: c.payload || {} }); }) };
+            res = { ok: true, data: ((req.payload && req.payload.calls) || []).slice(0, 10).map(function (c) { var a = CC.A[c.action]; if (!a || a.tulis) return { ok: false, error: { code: 'VALIDATION', message: 'Batch hanya untuk aksi baca.' } }; return jalan({ action: c.action, token: req.token, perangkat: req.perangkat, payload: c.payload || {} }); }) };
           } else {
             var ses = req.payload && req.payload._sesudah; if (ses) delete req.payload._sesudah;
             if (req.payload) delete req.payload._fresh;
             res = jalan(req);
-            if (res.ok && ses) { var tok = res.tokenBaru || (res.data && res.data.token) || req.token; res.sesudah = ses.slice(0, 6).map(function (c) { return jalan({ action: c[0], token: tok, payload: c[1] || {} }); }); }
+            if (res.ok && ses) { var tok = res.tokenBaru || (res.data && res.data.token) || req.token; res.sesudah = ses.slice(0, 6).map(function (c) { return jalan({ action: c[0], token: tok, perangkat: req.perangkat, payload: c[1] || {} }); }); }
           }
           res.ms = Date.now() - t0; res.v = CC.VERSI;
           ok(JSON.parse(JSON.stringify(res)));

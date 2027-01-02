@@ -102,39 +102,96 @@
     var x = u && u.tim.filter(function (t) { return t.saya; })[0];
     return x ? kartuSapa('Hari ini hari istimewamu', 'Selamat ulang tahun, ' + x.nama + '!', 'Semoga sehat, bahagia, dan dilancarkan semua urusannya. Terima kasih sudah menjadi bagian dari Keluarga Mille.', 'ultah') : '';
   }
-  /* v2.10.0: kata penyemangat beranda dokter. Berganti tiap hari, mengikuti keadaan: pagi, berjalan, semua selesai, atau tidak ada pasien. */
+  /* v2.11.0: motivasi beranda dokter, kalimat yang disetujui Owner. Berganti tiap hari, mengikuti keadaan: datang, sedang merawat, semua selesai, atau tidak ada pasien.
+     Nadanya mengapresiasi perawatan pasien dan memperhatikan dokternya, bukan bekerja untuk klinik. */
   var SEMANGAT = {
-    pagi: [['Tangan yang sabar membuat pasien merasa aman.', 'Terima kasih sudah hadir hari ini. Kerjakan satu per satu, kamu pasti bisa.'],
-      ['Satu senyum yang kamu rawat hari ini sangat berarti.', 'Selamat memulai hari. Semoga semuanya lancar.'],
-      ['Pelan tidak apa-apa, yang penting teliti.', 'Tarik napas dulu. Hari ini pasti bisa dilewati dengan baik.'],
-      ['Kamu sudah belajar jauh untuk sampai di kursi ini.', 'Percaya pada tanganmu. Selamat bekerja hari ini.'],
-      ['Pasien datang karena percaya kepadamu.', 'Terima kasih sudah menjaga kepercayaan itu setiap hari.'],
-      ['Sapaan hangatmu bisa menghilangkan rasa takut.', 'Mulai hari ini dengan senyum ya. Semangat!'],
-      ['Hal baik sering dimulai dari satu pasien pertama.', 'Semoga harimu ringan dan menyenangkan.']],
-    jalan: [['Pelan tidak apa-apa, yang penting teliti.', 'Kamu sudah berjalan sejauh ini. Lanjutkan satu per satu.'],
-      ['Ketelitianmu membuat pasien pulang dengan tenang.', 'Jangan lupa minum dan meluruskan punggung sebentar.'],
-      ['Satu senyum yang kamu rawat hari ini sangat berarti.', 'Tetap semangat, kamu melakukannya dengan baik.'],
-      ['Istirahat sebentar juga bagian dari bekerja dengan baik.', 'Ambil jeda kecil di antara pasien ya.'],
-      ['Sabarmu hari ini diingat lama oleh pasien.', 'Terima kasih sudah tetap ramah sampai sekarang.'],
-      ['Kamu sudah belajar jauh untuk sampai di kursi ini.', 'Percaya pada tanganmu. Lanjutkan dengan tenang.'],
-      ['Tangan yang sabar membuat pasien merasa aman.', 'Sedikit lagi. Kerjakan satu per satu, kamu pasti bisa.']],
-    selesai: [['Hari ini ada yang pulang tersenyum karena kamu.', 'Semua pasien sudah selesai. Terima kasih, sekarang waktunya istirahat.'],
-      ['Terima kasih untuk kerja kerasmu hari ini.', 'Semua pasien sudah selesai. Kamu hebat.'],
-      ['Satu hari lagi yang kamu lewati dengan baik.', 'Semua pasien sudah selesai. Selamat beristirahat, kamu pantas mendapatkannya.'],
-      ['Pasienmu pulang dengan tenang berkat kamu.', 'Semua pasien sudah selesai. Terima kasih banyak untuk hari ini.'],
-      ['Tugas hari ini tuntas, terima kasih.', 'Semua pasien sudah selesai. Pulang dengan hati ringan ya.'],
-      ['Ketelitianmu hari ini berarti besar.', 'Semua pasien sudah selesai. Terima kasih, sekarang waktunya istirahat.'],
-      ['Kamu sudah memberi yang terbaik hari ini.', 'Semua pasien sudah selesai. Terima kasih, sampai jumpa di hari berikutnya.']],
-    kosong: [['Istirahat sebentar juga bagian dari bekerja dengan baik.', 'Belum ada pasien di jadwalmu hari ini. Nikmati waktunya ya.'],
-      ['Hari yang tenang juga hari yang baik.', 'Belum ada pasien di jadwalmu hari ini.'],
-      ['Kamu sudah belajar jauh untuk sampai di kursi ini.', 'Belum ada pasien di jadwalmu hari ini. Semoga harimu menyenangkan.']]
+    pagi: [['Dokter luar biasa sudah hadir hari ini.', 'Terima kasih sudah datang untuk setiap pasien yang menunggu, juga saat pagi terasa berat. Semangat ya, Dok. Kehadiran Dokter sangat berarti bagi mereka.'],
+      ['Pagi, Dok. Sudah sarapan?', 'Hari ini akan ada pasien yang lega karena Dokter datang. Isi tenaga dulu, ya. Dokter sangat berharga.'],
+      ['Pagi, Dok. Tidurnya cukup?', 'Terima kasih sudah tetap datang untuk merawat, apa pun yang sedang Dokter pikirkan. Pelan-pelan saja memulainya.'],
+      ['Dokter hebat, sudah sampai juga.', 'Ada orang yang menahan nyeri dan menunggu tangan Dokter. Terima kasih. Minum dulu sebelum mulai, ya.'],
+      ['Senang lihat Dokter pagi ini.', 'Ilmu yang Dokter kumpulkan bertahun-tahun akan menolong orang lagi hari ini. Semoga badan Dokter enak dibawa bekerja.'],
+      ['Gimana kabarnya, Dok?', 'Kalau hari ini agak berat, tidak apa-apa. Kesediaan Dokter untuk merawat sudah luar biasa.'],
+      ['Pagi, Dokter yang sabar.', 'Pasien yang takut hari ini beruntung ditangani Dokter. Jaga diri juga, ya.']],
+    jalan: [['Dokter hebat sekali hari ini.', 'Terima kasih untuk setiap pasien yang ditenangkan dan dirawat dengan teliti, juga saat punggung sudah pegal. Minum dulu ya, Dok. Dokter sangat pantas dihargai.'],
+      ['Luruskan punggung dulu, Dok.', 'Terima kasih sudah tetap lembut dan teliti, pasien demi pasien. Kesehatan Dokter penting sekali.'],
+      ['Sudah minum belum, Dok?', 'Dari tadi Dokter fokus merawat orang lain. Itu luar biasa, dan Dokter juga perlu dirawat.'],
+      ['Tarik napas sebentar, Dok.', 'Pasien yang tadi tegang bisa tenang karena cara Dokter. Terima kasih sudah sesabar itu.'],
+      ['Matanya istirahat sebentar, ya.', 'Ketelitian Dokter menjaga senyum banyak orang. Pejamkan mata sejenak, Dokter pantas mendapat jeda.'],
+      ['Capek itu wajar, Dok.', 'Merawat dengan hati-hati memang menguras tenaga. Dokter tetap melakukannya, dan itu mengagumkan.'],
+      ['Jangan lupa makan siang, Dok.', 'Terima kasih untuk setiap rasa sakit yang Dokter ringankan. Perut Dokter juga perlu diperhatikan.']],
+    selesai: [['Dokter luar biasa hari ini.', 'Terima kasih untuk setiap pasien yang dirawat dengan sabar, juga saat badan sudah capek. Sekarang istirahat ya, Dok. Dokter sangat pantas mendapatkannya.'],
+      ['Hari ini Dokter hebat sekali.', 'Terima kasih sudah memberikan perawatan terbaik sampai pasien terakhir. Hati-hati di jalan pulang. Dokter pantas tidur nyenyak.'],
+      ['Beres semua, Dok. Makasih ya.', 'Ada orang yang pulang tanpa rasa sakit karena Dokter. Sekarang giliran Dokter makan enak.'],
+      ['Gimana, Dok, pegal ya?', 'Wajar, seharian merawat dengan sepenuh hati. Regangkan badan dulu. Kerja Dokter luar biasa.'],
+      ['Sudah, Dok, waktunya santai.', 'Terima kasih untuk kesabaran menghadapi setiap keluhan dan rasa takut. Dokter hebat.'],
+      ['Dokter sudah melakukan yang terbaik.', 'Kalau ada kasus yang masih kepikiran, itu tanda Dokter peduli. Istirahatkan dulu pikirannya, ya.'],
+      ['Selamat beristirahat, Dok.', 'Hari ini banyak senyum yang Dokter jaga. Luangkan waktu untuk hal yang bikin Dokter senang.']],
+    kosong: [['Hari ini santai dulu, Dok.', 'Dokter juga butuh hari seperti ini. Nikmati tanpa merasa bersalah.'],
+      ['Belum ada pasien. Ngopi dulu?', 'Tenaga yang terkumpul hari ini akan berguna untuk pasien berikutnya.'],
+      ['Jadwalnya kosong, Dok.', 'Biasanya Dokter mengurus orang lain. Hari ini urus diri sendiri, ya.'],
+      ['Lagi tenang nih, Dok.', 'Kesabaran Dokter saat merawat itu luar biasa. Isi ulang pelan-pelan.'],
+      ['Gimana badannya, Dok?', 'Kalau masih pegal, ini waktu yang pas untuk meregangkannya. Dokter pantas merasa nyaman.'],
+      ['Napas dulu yang panjang.', 'Sudah banyak pasien yang Dokter tolong. Jeda ini hak Dokter.'],
+      ['Selamat menikmati jeda, Dok.', 'Dokter hebat, dan orang hebat juga perlu istirahat.']]
   };
+  /* Kutipan asli beserta sumbernya, satu hari setiap minggu. Harinya bergeser tiap minggu (Senin sampai Sabtu) supaya semua dokter kebagian. */
+  var KUTIPAN = [['“Siapa tidak berani, tidak akan menang.”', 'R.A. Kartini, surat kepada Stella, 6 November 1899'],
+    ['“Rahasia merawat pasien adalah peduli kepada pasien.”', 'dr. Francis W. Peabody, The Care of the Patient, 1927'],
+    ['“Aku yang membalut, Tuhan yang menyembuhkan.”', 'Ambroise Paré, ahli bedah Prancis, abad ke-16'],
+    ['“Hidup itu singkat, ilmunya panjang.”', 'Hippocrates, Aphorisms I.1']];
   function kataHariIni(pasien, hari, jam) {
+    var n = Math.floor(Date.parse(hari + 'T00:00:00Z') / 864e5) + 3, minggu = Math.floor(n / 7), h = n % 7, kutip = minggu % 6;      // h: 0 = Senin
+    if (h === kutip) return KUTIPAN[minggu % KUTIPAN.length];
     var sisa = pasien.filter(belumDitangani).length, d = SEMANGAT[!pasien.length ? 'kosong' : !sisa ? 'selesai' : jam < 11 ? 'pagi' : 'jalan'];
-    return d[Math.floor(Date.parse(hari + 'T00:00:00Z') / 864e5) % d.length];
+    return d[(minggu * 6 + (h < kutip ? h : h - 1)) % d.length];                                                                     // enam hari sisanya berurutan, jadi ketujuh kalimat selalu kebagian
   }
+  /* v2.11.0: kalimat beranda Perawat dan Admin (Owner dan Bendahara tidak). Berganti tiap hari, tujuh per peran. */
+  var SEMANGAT_STAF = {
+    perawat: [['Makasih sudah sesigap itu.', 'Terima kasih sudah menemani pasien yang tegang hari ini. Tangan yang sigap dan senyummu bikin mereka lebih tenang. Jangan lupa minum, ya.'],
+      ['Kakinya pegal, ya?', 'Mondar-mandir menyiapkan alat dan menemani pasien itu tidak ringan. Kalau ada jeda, duduk dulu sebentar.'],
+      ['Teliti sekali kamu.', 'Alat yang bersih dan siap pakai bikin pasien aman, walau mereka jarang tahu siapa yang menyiapkannya. Terima kasih, ya.'],
+      ['Sudah makan belum?', 'Kamu sering mendahulukan pasien daripada perutmu sendiri. Makan dulu kalau sempat, badanmu juga perlu dirawat.'],
+      ['Untung ada kamu.', 'Anak kecil yang takut, orang tua yang bingung, semuanya kamu temani dengan sabar. Itu luar biasa.'],
+      ['Tarik napas dulu, ya.', 'Hari yang ramai memang melelahkan. Kamu tetap lembut ke setiap pasien, dan itu tidak mudah.'],
+      ['Semoga harimu enak.', 'Pasien mungkin lupa nama alatnya, tapi mereka ingat siapa yang baik kepada mereka. Kamu salah satunya.']],
+    admin: [['Sabar sekali kamu.', 'Terima kasih sudah menyambut setiap pasien dengan sabar, juga saat chat dan antrean datang bersamaan. Tarik napas dulu, ya. Kamu hebat.'],
+      ['Sudah minum belum?', 'Dari tadi kamu menjawab pertanyaan orang lain. Minum dulu sebentar, chat berikutnya bisa menunggu satu menit.'],
+      ['Sambutanmu berarti sekali.', 'Banyak yang datang dengan gigi sakit dan perasaan cemas. Senyummu bikin mereka merasa diterima. Terima kasih, ya.'],
+      ['Rapi sekali kerjamu.', 'Jadwal, data pasien, pembayaran, semuanya kamu urus satu per satu. Tidak semua orang sanggup seteliti itu.'],
+      ['Ada yang ketus? Jangan dibawa pulang.', 'Orang yang menahan sakit kadang lupa bersikap ramah. Kamu sudah melayani mereka dengan baik.'],
+      ['Istirahatkan jarimu dulu.', 'Seharian mengetik dan mengangkat telepon itu capek. Regangkan tangan sebentar, kamu pantas dapat jeda.'],
+      ['Makasih sudah datang hari ini.', 'Pasien yang bingung jadi tahu harus ke mana karena kamu. Semoga harimu lancar.']]
+  };
+  function kataStaf(peran, hari) {
+    var d = SEMANGAT_STAF[peran], n = Math.floor(Date.parse(hari + 'T00:00:00Z') / 864e5) + 3;
+    return d ? d[(n + Math.floor(n / 7)) % d.length] : null;                                // bergeser satu tiap minggu, jadi hari yang sama tidak selalu mendapat kalimat yang sama
+  }
+  function sapaStaf(hari) { var k = kataStaf(peran(), hari); return k ? kartuSapa(F.salam() + ', ' + Sesi.me.nama.split(' ').slice(0, 2).join(' '), k[0], k[1], 'staf') : ''; }
   function belumDitangani(j) { return j.status !== 'Selesai' && j.status !== 'Menunggu Kasir'; }
-  W.BerandaDokter = { kata: kataHariIni, semangat: SEMANGAT };
+  W.BerandaDokter = { staf: kataStaf, semangatStaf: SEMANGAT_STAF, kata: kataHariIni, semangat: SEMANGAT, kutipan: KUTIPAN };
+  /* v2.11.0: grafik pasien dan jenis perawatan milik dokter itu sendiri. Batang bisa diketuk. */
+  function grafikDokter(g) {
+    var per = W.HST.grafikDokter === 'b' ? 'b' : 'm', d = g[per], minggu = per === 'm', bagian = ['1–7', '8–14', '15–21', '22–28', g.akhir > 29 ? '29–' + g.akhir : '29'];
+    var x = minggu ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] : bagian, nama = minggu ? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'] : bagian.map(function (b) { return 'Tanggal ' + b; });
+    var total = d.v.reduce(function (a, v) { return a + (v || 0); }, 0), maks = Math.max.apply(null, d.v.map(function (v) { return v || 0; })), kata = minggu ? 'minggu ini' : 'bulan ini';
+    var apresiasi = !total ? 'Belum ada pasien yang tercatat ' + kata + '. Santai dulu, Dok.' : minggu || total < 10 ? 'Terima kasih, Dok. Setiap pasien ini sudah merasakan perhatian dan perawatan Dokter.' : 'Luar biasa, Dok. Begitu banyak pasien yang terbantu karena Dokter rawat dengan sepenuh hati.';
+    var pil = function (k, l) { return '<button type="button" data-gp="' + k + '" aria-pressed="' + (per === k) + '" class="' + (per === k ? 'aktif' : '') + '">' + l + '</button>'; };
+    return '<div class="tumpuk" id="gpDokter"><section class="kartu" aria-label="Pasien yang Dokter rawat"><div class="gp-atas"><h2>Pasien yang Dokter rawat</h2><div class="seg" role="group" aria-label="Rentang waktu">' + pil('m', 'Minggu ini') + pil('b', 'Bulan ini') + '</div></div>' +
+      '<div class="gp-angka"><b>' + total + '</b><span>pasien ' + kata + '</span></div><div class="muted">' + apresiasi + '</div>' +
+      '<div class="gp-plot">' + d.v.map(function (v, i) {
+        var ket = nama[i] + ': ' + (v == null ? 'belum berjalan.' : v + ' pasien dirawat.');
+        return '<button type="button" class="gp-kol' + (i === d.ini ? ' ini' : '') + '" data-gp-ket="' + esc(ket) + '" aria-label="' + esc(ket) + '"><em>' + (v == null ? '' : v) + '</em><span class="gp-alas"><i style="height:' + (v ? Math.round(v / maks * 100) : 0) + '%"></i></span><small>' + x[i] + '</small></button>';
+      }).join('') + '</div><div class="muted kecil gp-ket" aria-live="polite">Ketuk batang untuk melihat rinciannya.</div></section>' +
+      '<section class="kartu" aria-label="Perawatan yang Dokter lakukan"><div class="kartu-head"><h2>Perawatan yang Dokter lakukan</h2><span class="badge">' + (minggu ? 'Minggu ini' : 'Bulan ini') + '</span></div>' +
+      (d.t.length ? '<div class="gp-top">Paling banyak: <b>' + esc(d.t[0][0]) + '</b>, ' + d.t[0][1] + ' tindakan.</div>' + d.t.map(function (t) { return '<div class="gp-brs"><span>' + esc(t[0]) + '</span><b>' + t[1] + '</b><i style="width:' + Math.round(t[1] / d.t[0][1] * 100) + '%"></i></div>'; }).join('') : '<div class="muted gp-top">Belum ada perawatan yang tercatat ' + kata + '.</div>') + '</section></div>';
+  }
+  function pasangGrafikDokter(ctx, g) {
+    ctx.on('click', '[data-gp]', function (e, b) {
+      var k = b.getAttribute('data-gp'); if (k === (W.HST.grafikDokter || 'm')) return;
+      W.HST.grafikDokter = k; $('#gpDokter', ctx.el).outerHTML = grafikDokter(g); var f = $('[data-gp="' + k + '"]', ctx.el); if (f) f.focus({ preventScroll: true });
+    });
+    ctx.on('click', '[data-gp-ket]', function (e, b) { $$('.gp-kol', ctx.el).forEach(function (c) { c.classList.toggle('pilih', c === b); }); $('.gp-ket', ctx.el).textContent = b.getAttribute('data-gp-ket'); });
+  }
   function berandaDokter(ctx, d) {
     var a = d.pasien, sisa = a.filter(belumDitangani), k = kataHariIni(a, d.hari, +F.jamKini().slice(0, 2)), me = Sesi.me, beres = a.length - sisa.length;
     ctx.el.innerHTML = '<div class="tumpuk">' + (ucapanSaya(d.ultah) || kartuSapa(F.salam() + ', ' + me.nama.split(' ').slice(0, 2).join(' '), k[0], k[1])) +
@@ -143,7 +200,8 @@
       (sisa.length ? '<div class="antrean-mini" style="max-height:none">' + sisa.map(function (j) {
         return '<div><span class="no-ant">' + j.no_antrean + '</span><a class="grow" href="#/pasien/' + esc(j.pasien_id) + '" style="min-width:0"><div class="tebal trunc">' + esc(j.pasien) + '</div><div class="muted kecil trunc">' + esc(j.jam) + ' · ' + esc(j.jenis) + '</div></a>' + (telat(j) ? '<span class="badge merah">Terlambat</span>' : '<span class="badge">' + esc(j.status) + '</span>') + '</div>';
       }).join('') + '</div>' + (beres ? '<div class="muted kecil" style="padding-top:10px">' + beres + ' pasien sudah ditangani.</div>' : '') : '<div class="muted" style="padding:6px 0 4px">' + (a.length ? 'Semua pasien hari ini sudah ditangani.' : 'Belum ada pasien di jadwalmu hari ini.') + '</div>') + '</section>' +
-      kartuUltah(d.ultah) + '</div>';
+      (d.grafik ? grafikDokter(d.grafik) : '') + kartuUltah(d.ultah) + '</div>';
+    if (d.grafik) pasangGrafikDokter(ctx, d.grafik);
   }
   function sheetUcapan(u, b) {
     var k = b.getAttribute('data-ucap').split(':'), x = u[k[0]][+k[1]]; if (!x) return;
@@ -170,7 +228,7 @@
         var belum = (d.status['Terjadwal'] || 0), selisihKunj = s.kunjungan_hari_ini - s.kunjungan_kemarin;
         var delta = function (v, teks) { return v === 0 ? '' : '<span class="delta ' + (v > 0 ? 'naik' : 'turun') + '">' + (v > 0 ? '▲ ' : '▼ ') + Math.abs(v) + (teks || '') + '</span>'; };
         var stat = function (ikon, nilai, label, peach, dlt) { return '<article class="stat ' + (peach ? 'peach' : '') + '"><div class="baris antara"><div class="kotak">' + ik(ikon) + '</div>' + (peach ? '<span class="kotak" style="width:22px;height:22px;border-radius:50%">' + ik('info', 'k') + '</span>' : '') + '</div><div><div class="nilai">' + nilai + '</div><div class="label">' + label + '</div></div>' + (dlt || '') + '</article>'; };
-        ctx.el.innerHTML = ucapanSaya(d.ultah) +
+        ctx.el.innerHTML = (ucapanSaya(d.ultah) || sapaStaf(d.hari)) +
           '<div class="hal-head" style="margin-bottom:12px"><div><div class="h1 sapa-m">' + 'Overview' + '</div><div class="sub">' + esc(F.hariPanjang(d.hari)) + ' • ' + s.kunjungan_hari_ini + ' kunjungan terjadwal</div></div>' +
           (bisa(['owner', 'admin']) ? '<a class="btn kecil" href="#/jadwal" data-baru-jadwal>' + ik('calendar-plus') + 'Jadwal Baru</a>' : '') + '</div>' +
           '<div class="tumpuk">' + kartuUltah(d.ultah) + (d.resv && d.resv.total && W.InboxWA ? '<section class="dash-resv" aria-label="Reservasi menunggu konfirmasi"><div class="kartu-head"><h2>Reservasi menunggu konfirmasi <span class="jml-ib">' + d.resv.total + '</span></h2><a class="btn teks kecil" href="#/reservasi">Lihat semua</a></div><div class="resv-grid">' + d.resv.items.map(function (r) { return InboxWA.kartu(r, false, true); }).join('') + '</div></section>' : d.resv && W.InboxWA ? '<section class="kartu resv-pintas" aria-label="Reservasi online"><span class="kotak-ik">' + ik('calendar-check') + '</span><a class="grow" href="#/reservasi" style="min-width:0"><b>Reservasi online</b><span class="muted kecil" style="display:block">Tidak ada yang menunggu</span></a><button class="btn ghost kecil" data-salin-resv>' + ik('copy', 'k') + 'Salin tautan</button></section>' : '') +   // v2.3.0
@@ -503,8 +561,10 @@
 
   function profilPasien(ctx) {
     var id = ctx.param[0], hs = ctx.hst(); hs.tab = hs.tab || 'riwayat'; hs.f = hs.f || 'semua';
-    return Q('pasien.get', { id: id }).then(function (d) {
+    /* v2.11.0: Admin hanya bisa mengubah dari PC terdaftar. Gagal membaca statusnya = dianggap belum terdaftar; server tetap yang memutuskan. */
+    return Promise.all([Q('pasien.get', { id: id }), peran() === 'admin' ? Q('perangkat.data', {}).catch(function () { return {}; }) : null]).then(function (hasil) {
       if (ctx.basi()) return;
+      var d = hasil[0], pc = hasil[1] && hasil[1].ini, kunci = !!hasil[1] && !pc, hp = Perangkat.hp();
       var p = d.pasien, r = peran();
       var tombolRM = (r === 'dokter' ? '<button class="btn" data-rm="Baru">' + ik('plus') + 'Tambah Rekam Medis Baru</button>' : '') +
         (bisa(['owner', 'dokter', 'perawat']) ? '<button class="btn ghost" data-rm="Riwayat Lama">' + ik('history') + 'Tambah Riwayat Lama</button><button class="btn ghost" data-impor>' + ik('file-spreadsheet') + 'Impor Excel</button>' : '') +
@@ -521,7 +581,7 @@
         '<div class="tumpuk">' +
         '<section class="kartu tumpuk"><div class="pasien-head">' + M.avatar('', p.nama, 'b') + '<div class="grow" style="min-width:0"><div class="h1" style="font-size:22px;line-height:28px">' + esc(p.nama) + '</div>' +
         '<div class="baris wrap kecil muted" style="margin-top:4px"><span class="mono">' + esc(p.no_rm) + '</span>' + (p.pasien_lama ? '<span class="badge lama">Pasien lama' + (p.no_rm_lama ? ' · RM ' + esc(p.no_rm_lama) : '') + '</span>' : '') + '<span>' + (p.umur != null ? p.umur + ' tahun' : 'Umur -') + (p.jk ? ' · ' + (p.jk === 'L' ? 'Laki-laki' : 'Perempuan') : '') + '</span>' + (p.optout_wa ? '<span class="badge">Opt-out WA</span>' : '') + '</div></div>' +
-        (bisa(['owner', 'admin']) ? '<button class="ib" data-edit aria-label="Ubah data pasien">' + ik('pencil') + '</button>' : '') + '</div>' +
+        (kunci ? '<button class="ib" data-kunci aria-label="Data pasien terkunci di ' + (hp ? 'HP' : 'perangkat ini') + '">' + ik('lock') + '</button>' : bisa(['owner', 'admin']) ? '<button class="ib" data-edit aria-label="Ubah data pasien">' + ik('pencil') + '</button>' : '') + '</div>' +
         (p.alergi ? '<div class="banner merah">' + ik('triangle-alert') + '<span><b>Alergi / kondisi medis:</b> ' + esc(p.alergi) + '</span></div>' : '') +
         '<div class="aksi-cepat">' + (p.wa ? '<a class="btn ghost" href="tel:+' + esc(p.wa) + '">' + ik('phone') + 'Telepon</a><a class="btn ghost" href="https://wa.me/' + esc(p.wa) + '" target="_blank" rel="noopener">' + ik('message-circle') + 'WhatsApp</a>' : '') +
         (bisa(['owner', 'admin']) ? '<button class="btn ghost" data-jadwalkan>' + ik('calendar-plus') + 'Jadwalkan</button>' : '') + '</div></section>' +
@@ -544,7 +604,8 @@
           '<section class="kartu"><div class="kartu-head"><h2>Riwayat Kunjungan</h2></div>' + (d.jadwal_lalu.length ? '<div class="antrean-mini">' + d.jadwal_lalu.map(baris).join('') + '</div>' : kosong('history', 'Belum ada kunjungan.')) + '</section></div>';
       } else {
         var rw = function (l, v) { return '<div><span class="muted" style="width:140px;flex:none">' + l + '</span><span class="grow">' + (v || '-') + '</span></div>'; };
-        isi.innerHTML = '<section class="kartu"><div class="list-sederhana">' + rw('No. RM', '<span class="mono">' + esc(p.no_rm) + '</span>') + rw('No. RM lama', esc(p.no_rm_lama)) + (p.nik !== undefined ? rw('NIK', '<span class="mono">' + esc(p.nik) + '</span>') : '') + rw('Tanggal lahir', esc(p.tgl_lahir ? F.tgl(p.tgl_lahir) : '')) + rw('Jenis kelamin', p.jk === 'L' ? 'Laki-laki' : p.jk === 'P' ? 'Perempuan' : '') + rw('WhatsApp', esc(p.wa ? F.wa(p.wa) : '')) + rw('Alamat', esc(p.alamat)) + rw('Alergi', esc(p.alergi)) + rw('Tahu klinik dari', esc(p.tahu_dari)) + rw('Terdaftar', esc(F.tgl(p.tgl_daftar)) + ' oleh ' + esc(p.dibuat_oleh)) + rw('Pengingat WA', p.optout_wa ? 'Tidak mau menerima (opt-out)' : 'Bersedia') + '</div></section>';
+        isi.innerHTML = (kunci ? '<div class="banner biru" style="margin-bottom:14px">' + ik('lock') + '<span>' + (hp ? 'Hanya bisa dilihat di HP. Untuk mengubah, buka aplikasi di PC klinik.' : 'Hanya bisa dilihat di perangkat ini. Untuk mengubah, buka aplikasi di PC klinik yang terdaftar.') + '</span></div>' : '') +
+          '<section class="kartu">' + (pc ? '<div class="kartu-head"><h2>Data Diri</h2><div class="baris wrap"><span class="badge hijau">' + esc(pc.nama) + ' · terdaftar</span><button class="btn kecil" data-edit>' + ik('pencil', 'k') + 'Ubah data</button></div></div>' : '') + '<div class="list-sederhana">' + rw('No. RM', '<span class="mono">' + esc(p.no_rm) + '</span>') + rw('No. RM lama', esc(p.no_rm_lama)) + (p.nik !== undefined ? rw('NIK', '<span class="mono">' + esc(p.nik) + '</span>') : '') + rw('Tanggal lahir', esc(p.tgl_lahir ? F.tgl(p.tgl_lahir) : '')) + rw('Jenis kelamin', p.jk === 'L' ? 'Laki-laki' : p.jk === 'P' ? 'Perempuan' : '') + rw('WhatsApp', esc(p.wa ? F.wa(p.wa) : '')) + rw('Alamat', esc(p.alamat)) + rw('Alergi', esc(p.alergi)) + rw('Tahu klinik dari', esc(p.tahu_dari)) + rw('Terdaftar', esc(F.tgl(p.tgl_daftar)) + ' oleh ' + esc(p.dibuat_oleh)) + rw('Pengingat WA', p.optout_wa ? 'Tidak mau menerima (opt-out)' : 'Bersedia') + '</div></section>';
       }
       ctx.on('click', '[data-tab]', function (e, b) { hs.tab = b.getAttribute('data-tab'); Router.tampilkan(true); });
       ctx.on('click', '[data-f]', function (e, b) { hs.f = b.getAttribute('data-f'); Router.tampilkan(true); });
@@ -552,6 +613,9 @@
       var cari = M.debounce(function (v) { hs.q = v; Router.tampilkan(true); }, 300);
       ctx.on('input', '#rCari', function (e, i) { cari(i.value.trim()); });
       ctx.on('click', '[data-edit]', function () { Form.pasien(p); });
+      ctx.on('click', '[data-kunci]', function () {
+        UI.sheet({ judul: 'Ubah data di PC klinik', isi: '<p style="margin:0">Identitas pasien hanya bisa diubah Admin dari PC yang sudah didaftarkan Owner. Menjadwalkan pasien dan mendaftarkan pasien baru tetap bisa dari ' + (hp ? 'HP' : 'perangkat') + ' ini.</p>', tombol: [{ label: 'Mengerti', aksi: 'tutup' }] });
+      });
       ctx.on('click', '[data-jadwalkan]', function () { Form.jadwal({ pasien_id: p.id, _pasien: p }); });
       ctx.on('click', '[data-rm]', function (e, b) { Form.rm(p, b.getAttribute('data-rm')); });
       ctx.on('click', '[data-scan]', function () { Form.rm(p, 'Riwayat Lama', { hanya_scan: true }); });

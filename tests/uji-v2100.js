@@ -50,7 +50,7 @@ function putaran(mode, tgl) {
   console.log('\n# ' + mode + ': beranda');
   const b = w => wajib(P('dash.beranda', {}, w), 'beranda'), da = b('andi');
   cek('dokter: hanya pasiennya sendiri hari ini', da.pasien.length === 1 && da.pasien[0].id === j1 && b('bela').pasien.map(x => x.id).join() === j2);
-  cek('dokter: tanpa total pasien, pasien baru, grafik, uang', Object.keys(da).sort().join() === 'hari,pasien,ultah', Object.keys(da));
+  cek('dokter: tanpa total pasien, pasien baru, uang (grafik miliknya sendiri sejak v2.11.0)', Object.keys(da).sort().join() === 'grafik,hari,pasien,ultah', Object.keys(da));
   cek('peran lain: isi Overview sama persis seperti sebelumnya', [T, AD, BD, PR].every(w => { const x = b(w); return x.stat && x.tren && !x.pasien && JSON.stringify(x) === JSON.stringify(wajib(P('dash.data', {}, w), 'd')); }));
 
   console.log('\n# ' + mode + ': ulang tahun');
